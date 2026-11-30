@@ -271,6 +271,7 @@ return baseclass.extend({
 			]);
 
 			callStartFirmwareUpdate(channel || 'auto').then(function() {
+				var sawRebooting = false;
 				var pollTimer = window.setInterval(function() {
 					callGetFirmwareUpdateLog().then(function(logData) {
 						if (logData && logData.log) {
@@ -293,6 +294,7 @@ return baseclass.extend({
 						progressBar.update(pct, stage, detail, status);
 
 						if (status === 'rebooting') {
+							sawRebooting = true;
 							window.clearInterval(pollTimer);
 							progressBar.update(100, '固件已成功刷入磁盘！', '路由器正在重新启动，预计 60 秒后恢复访问...', 'rebooting');
 							tipP.textContent = '✅ 固件已成功写入！路由器正在重启，系统将在 60 秒后自动刷新...';
@@ -315,8 +317,18 @@ return baseclass.extend({
 						}
 					}).catch(function() {
 						window.clearInterval(pollTimer);
-						progressBar.update(100, '连接已断开（系统正在重启）', '路由器正在重新启动，请稍候刷新...', 'rebooting');
-						tipP.textContent = '✅ 连接已断开，路由器正在重启，60 秒后自动刷新...';
+
+						/* Only claim success after the backend confirmed the
+						   hand-off to the upgrade stage. */
+						if (sawRebooting) {
+							progressBar.update(100, '固件已写入磁盘，路由器正在重启', '连接已断开，60 秒后自动刷新...', 'rebooting');
+							tipP.textContent = '✅ 固件已写入磁盘，路由器正在重启，60 秒后自动刷新...';
+						} else {
+							progressBar.update(100, '连接中断，无法确认升级结果', '请稍后刷新页面核对固件版本', 'failed');
+							tipP.textContent = '⚠️ 连接中断，无法确认升级结果，请稍后刷新页面核实固件版本。';
+							tipP.style.color = 'orange';
+							return;
+						}
 						window.setTimeout(function() {
 							window.location.reload();
 						}, 60000);

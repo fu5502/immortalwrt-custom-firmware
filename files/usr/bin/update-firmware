@@ -5,6 +5,7 @@ REPO="fu5502/immortalwrt-custom-firmware"
 API_URL="https://api.github.com/repos/${REPO}/releases/latest"
 LOCK_FILE="/tmp/firmware-update.lock"
 LOG_FILE="/tmp/firmware-update.log"
+PERSIST_LOG="/root/firmware-update.log"
 WORK_DIR="/tmp/fw_update"
 VERSION_FILE="/etc/fu550-firmware-release"
 PROGRESS_FILE="/tmp/firmware-update.progress"
@@ -21,7 +22,13 @@ set_progress() {
 }
 
 log() {
-    printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "${LOG_FILE}" 2>/dev/null || true
+    local line
+    line="[$(date '+%Y-%m-%d %H:%M:%S')] $*"
+    printf '%s\n' "${line}" >> "${LOG_FILE}" 2>/dev/null || true
+    # Persistent copy: /tmp is a tmpfs and is wiped on reboot, so keep the
+    # log on the root filesystem as well. This is the only way to know why
+    # an upgrade failed after the router has rebooted.
+    printf '%s\n' "${line}" >> "${PERSIST_LOG}" 2>/dev/null || true
     printf '==> %s\n' "$*"
 }
 
@@ -91,6 +98,7 @@ flash_firmware() {
 
     echo "$$" > "${LOCK_FILE}"
     : > "${LOG_FILE}"
+    : > "${PERSIST_LOG}" 2>/dev/null || true
     rm -f "${PROGRESS_FILE}" "${META_FILE}" "${PROGRESS_FILE}.tmp" 2>/dev/null || true
     set_progress "init" 5 "正在初始化升级任务并检查目标固件..."
 
@@ -136,53 +144,61 @@ flash_firmware() {
     set_progress "init" 10 "已确认目标版本: ${latest_tag}"
     mkdir -p "${WORK_DIR}"
 
+    download_file() {
+        local out="$1"
+        local raw_url="$2"
+        local desc="$3"
+        local ok=0
+
+        for prefix in ${prefixes}; do
+            local target
+            if [ "${prefix}" = "native" ]; then
+                target="${raw_url}"
+                log "正在下载${desc} (GitHub 原生通道 - 走旁路由代理)..."
+            elif [ "${prefix}" = "https://ghfast.top/" ]; then
+                target="${prefix}${raw_url}"
+                log "正在下载${desc} (极速镜像通道 - ghfast.top)..."
+            else
+                target="${prefix}${raw_url}"
+                log "正在下载${desc} (备用镜像通道 - ${prefix})..."
+            fi
+            if curl -fL --connect-timeout 10 --max-time 1800 \
+                    --speed-time 60 --speed-limit 8192 --retry 1 \
+                    -o "${out}" "${target}"; then
+                ok=1
+                break
+            else
+                log "${desc}通过当前通道下载未成功，正在尝试备用通道..."
+                rm -f "${out}"
+            fi
+        done
+
+        [ "${ok}" -eq 1 ] || die "下载 ${desc} 失败，所有可用通道均未成功。"
+    }
+
+    # Always fetch the checksum file for the CURRENT release first. A cached
+    # image must never be flashed just because an old SHA256SUMS.txt left in
+    # /tmp/fw_update happens to match it (that silently re-flashes the old
+    # release and the UI still reports success).
+    set_progress "downloading" 12 "正在获取当前 Release 的 SHA256 校验文件..."
+    download_file "${WORK_DIR}/SHA256SUMS.txt" "${sha_url}" "SHA256校验文件"
+
     local need_download=1
-    if [ -f "${WORK_DIR}/${asset_name}" ] && [ -f "${WORK_DIR}/SHA256SUMS.txt" ]; then
+    if [ -f "${WORK_DIR}/${asset_name}" ]; then
         if ( cd "${WORK_DIR}" && grep "${asset_name}" SHA256SUMS.txt | sha256sum -c >/dev/null 2>&1 ); then
-            log "本地已存在校验一致的固件镜像，跳过重复下载！"
+            log "本地已存在与当前 Release 校验一致的固件镜像，跳过重复下载！"
             need_download=0
+        else
+            log "本地缓存的固件镜像与当前 Release 不一致，已丢弃并重新下载。"
+            rm -f "${WORK_DIR}/${asset_name}"
         fi
     fi
 
     if [ "${need_download}" = "1" ]; then
-        download_file() {
-            local out="$1"
-            local raw_url="$2"
-            local desc="$3"
-            local ok=0
-
-            for prefix in ${prefixes}; do
-                local target
-                if [ "${prefix}" = "native" ]; then
-                    target="${raw_url}"
-                    log "正在下载${desc} (GitHub 原生通道 - 走旁路由代理)..."
-                elif [ "${prefix}" = "https://ghfast.top/" ]; then
-                    target="${prefix}${raw_url}"
-                    log "正在下载${desc} (极速镜像通道 - ghfast.top)..."
-                else
-                    target="${prefix}${raw_url}"
-                    log "正在下载${desc} (备用镜像通道 - ${prefix})..."
-                fi
-                if curl -fL --connect-timeout 10 --retry 1 -o "${out}" "${target}"; then
-                    ok=1
-                    break
-                else
-                    log "${desc}通过当前通道下载未成功，正在尝试备用通道..."
-                    rm -f "${out}"
-                fi
-            done
-
-            [ "${ok}" -eq 1 ] || die "下载 ${desc} 失败，所有可用通道均未成功。"
-        }
-
-        set_progress "downloading" 12 "正在下载固件镜像..."
+        set_progress "downloading" 20 "正在下载固件镜像..."
         download_file "${WORK_DIR}/${asset_name}" "${asset_url}" "固件镜像"
-        set_progress "downloading" 60 "正在下载 SHA256 校验文件..."
-        download_file "${WORK_DIR}/SHA256SUMS.txt" "${sha_url}" "SHA256校验文件"
-        set_progress "downloaded" 62 "固件与校验文件下载完成"
-    else
-        set_progress "downloaded" 62 "本地已存在一致镜像，跳过下载"
     fi
+    set_progress "downloaded" 62 "固件与校验文件已就绪"
 
     set_progress "verifying" 65 "正在校验 SHA256 完整性..."
     log "正在校验 SHA256 完整性..."
@@ -219,9 +235,33 @@ flash_firmware() {
     log "正在执行无损保留配置刷入 (sysupgrade -v)..."
     log "系统即将写入磁盘并重启，升级过程约需 1~2 分钟，请耐心等待！"
 
-    set_progress "rebooting" 100 "固件已写入磁盘，系统正在重启..."
+    local flash_rc=0
+    local flash_out="/tmp/firmware-update-sysupgrade.log"
+    sysupgrade -v "${WORK_DIR}/${asset_name}" > "${flash_out}" 2>&1 || flash_rc=$?
+    cat "${flash_out}" >> "${LOG_FILE}" 2>/dev/null || true
+    cp -f "${LOG_FILE}" "${PERSIST_LOG}" 2>/dev/null || true
+
+    # sysupgrade always returns a non-zero code here: on a real upgrade the
+    # ubus hand-off to procd/upgraded drops the client connection. The only
+    # reliable proof that flashing actually started is the stage-2 hand-off
+    # message. Reporting success before this point is exactly what made a
+    # failed upgrade look successful.
+    if grep -q "Commencing upgrade" "${flash_out}" 2>/dev/null; then
+        set_progress "rebooting" 100 "固件已写入磁盘，系统正在重启..."
+        log "升级已正式交接给刷写进程，系统即将重启。"
+        rm -f "${LOCK_FILE}"
+        exit 0
+    fi
+
+    set_progress "failed" 100 "sysupgrade 未能进入刷写阶段，升级已中止（详见日志）"
+    log "ERROR: sysupgrade 未能进入刷写阶段 (exit=${flash_rc})，升级已中止，未写入任何数据。"
+    log "正在恢复已暂停的代理服务..."
+    /etc/init.d/openclash start >/dev/null 2>&1 || true
+    /etc/init.d/openbox start >/dev/null 2>&1 || true
+    /etc/init.d/openbox-panel start >/dev/null 2>&1 || true
+    log "失败日志已保存至 ${PERSIST_LOG}"
     rm -f "${LOCK_FILE}"
-    sysupgrade -v "${WORK_DIR}/${asset_name}"
+    exit 1
 }
 
 case "${1:-check}" in
