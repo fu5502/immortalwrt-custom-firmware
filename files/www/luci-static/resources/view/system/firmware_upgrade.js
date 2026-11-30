@@ -282,6 +282,7 @@ return view.extend({
 			logPre.textContent = '正在启动升级任务...\n';
 
 			callStartFirmwareUpdate(channel || 'auto').then(function() {
+				var sawRebooting = false;
 				var pollTimer = window.setInterval(function() {
 					callGetFirmwareUpdateLog().then(function(logData) {
 						if (logData && logData.log) {
@@ -304,6 +305,7 @@ return view.extend({
 						progressBar.update(pct, stage, detail, status);
 
 						if (status === 'rebooting') {
+							sawRebooting = true;
 							window.clearInterval(pollTimer);
 							progressBar.update(100, '固件已成功刷入磁盘！', '路由器正在重新启动，预计 60 秒后恢复访问...', 'rebooting');
 							ui.showModal('固件写入成功', [
@@ -329,13 +331,22 @@ return view.extend({
 						}
 					}).catch(function() {
 						window.clearInterval(pollTimer);
-						progressBar.update(100, '连接已断开（系统正在重启）', '路由器正在重新启动，系统将在 60 秒后自动刷新...', 'rebooting');
-						ui.showModal('正在重启', [
-							E('p', { 'class': 'alert-message success' }, ['连接已断开，路由器正在重启，系统将在 60 秒后自动刷新...'])
-						]);
-						window.setTimeout(function() {
-							window.location.reload();
-						}, 60000);
+
+						/* A dropped RPC alone does NOT prove the flash succeeded.
+						   Only claim success when the backend already reported
+						   that the image was handed to the upgrade stage. */
+						if (sawRebooting) {
+							progressBar.update(100, '固件已写入磁盘，路由器正在重启', '连接已断开，系统将在 60 秒后自动刷新...', 'rebooting');
+							ui.showModal('正在重启', [
+								E('p', { 'class': 'alert-message success' }, ['固件已写入磁盘，路由器正在重启，系统将在 60 秒后自动刷新...'])
+							]);
+							window.setTimeout(function() {
+								window.location.reload();
+							}, 60000);
+						} else {
+							progressBar.update(100, '连接中断，无法确认升级结果', '请稍后刷新页面核对固件版本，失败原因见 /root/firmware-update.log', 'failed');
+							ui.addNotification(null, E('p', {}, ['与路由器的连接中断，无法确认升级结果。请稍后刷新页面核实固件版本。']), 'error');
+						}
 					});
 				}, 1000);
 			}).catch(function(e) {
