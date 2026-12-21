@@ -1,14 +1,33 @@
 {
-    "luci-app-cf_optimize": {
-        "description": "Grant access to CF Optimize dashboard",
-        "read": {
-            "ubus": {
-                "luci": [ "getFeatures" ]
-            },
-            "file": [
-                "/root/cf_optimize/cf-autoupdate.sh"
-            ]
-        },
-        "write": {}
-    }
+	"luci-app-cf_optimize": {
+		"description": "Grant access to CF Optimize (Cloudflare speed test) dashboard",
+		"read": {
+			"ubus": {
+				"luci.cf_optimize": [
+					"getStatus",
+					"getLog",
+					"exportCsv",
+					"getIpList",
+					"probeIp",
+					"checkBypass",
+					"checkCfstUpdate"
+				]
+			}
+		},
+		"write": {
+			"ubus": {
+				"luci.cf_optimize": [
+					"saveConfig",
+					"startRun",
+					"stopRun",
+					"setActiveIp",
+					"clearLog",
+					"saveIpList",
+					"updateIpList",
+					"upgradeCfst",
+					"sendTestTelegram"
+				]
+			}
+		}
+	}
 }
