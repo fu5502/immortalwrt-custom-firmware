@@ -383,10 +383,14 @@ verify_firmware_contents() {
     usr/lib/lua/luci/controller/quickstart.lua
     usr/share/rpcd/ucode/luci
     www/luci-static/resources/view/status/include/10_system.js
-    usr/lib/lua/luci/controller/cf_optimize.lua
-    usr/lib/lua/luci/view/cf_optimize/dashboard.htm
+    etc/config/cf_optimize
+    usr/share/rpcd/ucode/cf_optimize
+    usr/share/cf_optimize/render_status.uc
+    usr/share/luci/menu.d/luci-app-cf_optimize.json
     usr/share/rpcd/acl.d/luci-app-cf_optimize.json
+    www/luci-static/resources/view/services/cf_optimize.js
     root/cf_optimize/cf-autoupdate.sh
+    root/cf_optimize/cf-status.tpl.html
     opt/open-box/meta.json
     etc/init.d/openbox-panel
     usr/share/luci/menu.d/luci-app-openbox.json
@@ -452,12 +456,21 @@ verify_firmware_contents() {
   printf 'feature|cpu-usage-fix|/usr/share/rpcd/ucode/luci\n' |
     tee -a "${firmware_contents_summary}"
 
-  local cf_optimize_file="${rootfs_dir}/usr/lib/lua/luci/controller/cf_optimize.lua"
-  if [ ! -f "${cf_optimize_file}" ]; then
-    echo "Firmware CF Optimize controller is missing: ${cf_optimize_file}" >&2
+  local cf_optimize_rpc="${rootfs_dir}/usr/share/rpcd/ucode/cf_optimize"
+  local cf_optimize_render="${rootfs_dir}/usr/share/cf_optimize/render_status.uc"
+  if [ ! -f "${cf_optimize_rpc}" ] || ! grep -qF 'getStatus:' "${cf_optimize_rpc}"; then
+    echo "Firmware CF Optimize rpcd backend is missing or invalid: ${cf_optimize_rpc}" >&2
     exit 1
   fi
-  printf 'feature|cf-optimize|/usr/lib/lua/luci/controller/cf_optimize.lua\n' |
+  if [ ! -x "${cf_optimize_render}" ] || ! grep -qF 'argotunnel' "${cf_optimize_render}"; then
+    echo "Firmware CF Optimize renderer is missing, not executable, or lacks the argotunnel guard: ${cf_optimize_render}" >&2
+    exit 1
+  fi
+  if grep -qE 'v2\.argotunnel\.com' "${rootfs_dir}/root/cf_optimize/cf-autoupdate.sh"; then
+    echo "Firmware CF Optimize script still writes argotunnel.com to hosts" >&2
+    exit 1
+  fi
+  printf 'feature|cf-optimize|/usr/share/rpcd/ucode/cf_optimize\n' |
     tee -a "${firmware_contents_summary}"
 
   echo "Verifying required iStore and QuickStart packages in ${rootfs_dir}"
@@ -598,7 +611,8 @@ chmod +x \
   "${custom_files}/usr/bin/update-firmware" \
   "${custom_files}/etc/uci-defaults/99-fu550-custom-firmware" \
   "${custom_files}/root/cf_optimize/cf-autoupdate.sh" \
-  "${custom_files}/root/cf_optimize/cfst_hosts.sh"
+  "${custom_files}/root/cf_optimize/cfst_hosts.sh" \
+  "${custom_files}/usr/share/cf_optimize/render_status.uc"
 
 short_sha="$(git -C "${workspace}" rev-parse --short=7 HEAD 2>/dev/null || echo "latest")"
 base_tag="immortalwrt-${RELEASE}-${target_dash}-rootfs-${ROOTFS_PARTSIZE}m-${short_sha}"
