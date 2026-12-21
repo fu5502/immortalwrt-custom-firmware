@@ -353,9 +353,16 @@ function build_state(c, finish) {
 		pid = lock_pid();
 	}
 
-	const active_ip = cfg(c, 'active_ip', '');
 	const hosts_domain = cfg(c, 'hosts_domain', 'cf-proxy.local');
 	const candidates = result.rows;
+
+	// 当前优选 IP：优先 UCI active_ip，其次旧 state.json active_ip，再其次候选池第 1 名。
+	// 只从 UCI 读会在单独重渲染（无新测速参数）时把 active_ip 清空，导致两页显示「尚未测速」。
+	let active_ip = cfg(c, 'active_ip', '');
+	if (!ip_ok(active_ip) && ip_ok(prev?.active_ip))
+		active_ip = prev.active_ip;
+	if (!ip_ok(active_ip) && length(candidates) > 0)
+		active_ip = candidates[0].ip;
 
 	// 当前 IP 的指标：优先取本次结果里与之相同的一行
 	let active_row = null;
