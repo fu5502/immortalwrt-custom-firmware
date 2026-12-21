@@ -84,6 +84,7 @@ var STAGE_LABELS = {
 
 var STATUS_LABELS = {
 	ok: '成功',
+	done: '已完成',
 	failed: '失败',
 	stopped: '已停止',
 	skipped_healthy: '旧 IP 健康 · 已跳过',
@@ -623,7 +624,7 @@ function statusLabel(kind) {
 
 function statusTone(kind) {
 	var k = strVal(kind);
-	if (k === 'ok')
+	if (k === 'ok' || k === 'done')
 		return 'ok';
 	if (k === 'failed')
 		return 'danger';
@@ -723,7 +724,13 @@ var STYLE_TEXT = `
 	--cf-radius: 14px;
 
 	position: relative;
-	max-width: 1240px;
+	/* 根容器：显式 width:100% + max-width + min-width:0，在按内容定宽的 flex 居中父容器（真实 Argon 主题）里也等于父容器可用宽度；
+	   宽屏下仍以 1240px 为上限居中。这里刻意不加 container-type / contain: inline-size——根节点做尺寸隔离会被按内容定宽的父容器压到只剩内边距；
+	   布局断点改由 JS 测量本节点内容宽度并切换 cf-w-* 类名（见样式末尾响应式区）。 */
+	width: 100%;
+	max-width: 100%;
+	max-width: min(1240px, 100%);
+	min-width: 0;
 	margin: 0 auto;
 	padding: 20px;
 	background: var(--cf-bg);
@@ -841,15 +848,55 @@ body.dark .cf-opt,
 	overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
 
+/* ---------- 主题全局规则隔离（Argon / Bootstrap 的语义标签默认样式） ---------- */
+/* 1) 伪元素：Argon 的 header::after 会画 2rem 高的主题色条盖住页头（插件页头已改为 div[role=banner]）；
+   这里再把插件自己的容器/面板伪元素统一关掉，防止主题给 header / .card / 面板等加装饰条。
+   注意：以下插件自用的伪元素不在关闭范围内——.cf-kv + .cf-kv::before（「 · 」分隔）、
+   .cf-kv-k::after（空格）、折卡模式下的 .cf-cand-table td::before / .cf-history-table td::before（字段名） */
+.cf-opt::before, .cf-opt::after,
+.cf-opt .cf-header::before, .cf-opt .cf-header::after { content: none !important; display: none !important; }
+.cf-opt .cf-progress-card::before, .cf-opt .cf-progress-card::after,
+.cf-opt .cf-kpi::before, .cf-opt .cf-kpi::after,
+.cf-opt .cf-card::before, .cf-opt .cf-card::after,
+.cf-opt .cf-panel::before, .cf-opt .cf-panel::after,
+.cf-opt .cf-form-group::before, .cf-opt .cf-form-group::after,
+.cf-opt .cf-tabs::before, .cf-opt .cf-tabs::after,
+.cf-opt .cf-banner::before, .cf-opt .cf-banner::after,
+.cf-opt .cf-alert::before, .cf-opt .cf-alert::after,
+.cf-opt .cf-empty::before, .cf-opt .cf-empty::after,
+.cf-opt .cf-modal-backdrop::before, .cf-opt .cf-modal-backdrop::after,
+.cf-opt .cf-modal::before, .cf-opt .cf-modal::after,
+.cf-opt .cf-modal-head::before, .cf-opt .cf-modal-head::after,
+.cf-opt .cf-modal-body::before, .cf-opt .cf-modal-body::after,
+.cf-opt .cf-modal-foot::before, .cf-opt .cf-modal-foot::after,
+.cf-opt .cf-save-bar::before, .cf-opt .cf-save-bar::after,
+.cf-opt .cf-table-scroll-wrap::before, .cf-opt .cf-table-scroll-wrap::after,
+.cf-opt .cf-table-scroll::before, .cf-opt .cf-table-scroll::after,
+.cf-opt .cf-toast-stack::before, .cf-opt .cf-toast-stack::after { content: none; display: none; }
+
+/* 2) 语义标签兜底：插件用到的标签为 div/span/button/p/h1/h2/h3/input/select/option/textarea/label/
+   table/thead/tbody/tr/th/td/pre/strong/fieldset/a/section/wbr/style + svg 图元；
+   主题（Bootstrap/Argon）对这些标签的全局 margin / border / padding / 字体规则一律在插件类名内覆盖 */
+.cf-opt section { margin: 0; }
+.cf-opt h1, .cf-opt h2, .cf-opt h3 { margin: 0; color: var(--cf-text); }
+.cf-opt p { margin: 0; }
+.cf-opt label { margin: 0; }
+.cf-opt a { color: var(--cf-link); }
+.cf-opt table { border-collapse: collapse; border-spacing: 0; margin: 0; background-color: transparent; }
+.cf-opt th, .cf-opt td { border-top: 0; background-color: transparent; }
+.cf-opt pre { margin: 0; }
+.cf-opt fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.cf-opt strong { font-weight: 700; }
+
 /* ---------- 按钮 ---------- */
-.cf-opt button { font-family: inherit; }
+.cf-opt button { font-family: inherit; margin: 0; }
 .cf-opt .cf-btn {
 	display: inline-flex; align-items: center; justify-content: center; gap: 6px;
 	min-height: 44px; padding: 8px 14px;
 	border: 1px solid var(--cf-border-strong); border-radius: 10px;
 	background: var(--cf-surface); color: var(--cf-text);
 	font-size: 14px; font-weight: 600; line-height: 1.25; text-align: center;
-	cursor: pointer; text-decoration: none; white-space: normal;
+	cursor: pointer; text-decoration: none; white-space: normal; max-width: 100%;
 	transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease;
 	touch-action: manipulation;
 	-webkit-tap-highlight-color: transparent;
@@ -902,6 +949,7 @@ body.dark .cf-opt,
 /* ---------- 头部 ---------- */
 .cf-opt .cf-header {
 	display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+	min-width: 0; max-width: 100%;
 	background: var(--cf-surface); border: 1px solid var(--cf-border); border-radius: 16px; padding: 18px;
 	box-shadow: 0 1px 2px var(--cf-shadow);
 }
@@ -913,8 +961,8 @@ body.dark .cf-opt,
 	background: var(--cf-accent-soft); color: var(--cf-link); border: 1px solid var(--cf-border);
 }
 .cf-opt .cf-title-ico .cf-ico { width: 22px; height: 22px; }
-.cf-opt .cf-title { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 700; letter-spacing: -0.01em; color: var(--cf-text); }
-.cf-opt .cf-subtitle { margin: 3px 0 0; font-size: 13px; color: var(--cf-muted); }
+.cf-opt .cf-title { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 700; letter-spacing: -0.01em; color: var(--cf-text); min-width: 0; overflow-wrap: anywhere; }
+.cf-opt .cf-subtitle { margin: 3px 0 0; font-size: 13px; color: var(--cf-muted); min-width: 0; overflow-wrap: anywhere; }
 .cf-opt .cf-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .cf-opt .cf-pill {
 	display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 10px;
@@ -932,10 +980,10 @@ body.dark .cf-opt,
 .cf-opt .cf-pill--running .cf-dot { animation: cf-pulse 1.2s ease-in-out infinite; }
 @keyframes cf-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 
-.cf-opt .cf-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; flex: 1 1 360px; }
-.cf-opt .cf-actions .cf-btn { flex: 0 1 auto; }
+.cf-opt .cf-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; flex: 1 1 360px; min-width: 0; max-width: 100%; }
+.cf-opt .cf-actions .cf-btn { flex: 0 1 auto; max-width: 100%; }
 .cf-opt .cf-actions .cf-btn--primary { min-width: 124px; }
-.cf-opt .cf-hint-line { flex: 1 1 100%; text-align: right; font-size: 12.5px; color: var(--cf-muted); margin: 0; }
+.cf-opt .cf-hint-line { flex: 1 1 100%; text-align: right; font-size: 12.5px; color: var(--cf-muted); margin: 0; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .cf-opt .cf-banner {
 	display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap;
 	border: 1px solid var(--cf-border); background: var(--cf-surface-2); color: var(--cf-text);
@@ -955,7 +1003,7 @@ body.dark .cf-opt,
 	padding: 16px; box-shadow: 0 1px 2px var(--cf-shadow);
 }
 .cf-opt .cf-progress-card.is-fading { opacity: 0; transition: opacity .5s ease; }
-.cf-opt .cf-progress-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.cf-opt .cf-progress-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; min-width: 0; }
 .cf-opt .cf-progress-title { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; margin: 0; min-width: 0; }
 .cf-opt .cf-progress-stage { font-size: 13px; color: var(--cf-muted); font-weight: 500; }
 .cf-opt .cf-progress-pct { font-family: var(--cf-mono); font-variant-numeric: tabular-nums; font-size: 15px; font-weight: 700; color: var(--cf-link); }
@@ -982,12 +1030,14 @@ body.dark .cf-opt,
 .cf-opt .cf-progress-result-detail { margin-top: 2px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ---------- KPI ---------- */
-.cf-opt .cf-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+.cf-opt .cf-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 14px; min-width: 0; max-width: 100%; }
+.cf-opt .cf-kpi-grid > * { min-width: 0; }
 .cf-opt .cf-kpi {
 	background: var(--cf-surface); border: 1px solid var(--cf-border); border-radius: var(--cf-radius);
 	padding: 16px; min-width: 0; display: flex; flex-direction: column; gap: 8px;
 	box-shadow: 0 1px 2px var(--cf-shadow);
 }
+.cf-opt .cf-kpi-body { min-width: 0; }
 .cf-opt .cf-kpi-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--cf-muted); }
 .cf-opt .cf-kpi-label .cf-ico { width: 16px; height: 16px; }
 .cf-opt .cf-kpi-value { font-size: 26px; font-weight: 750; line-height: 1.2; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; min-width: 0; }
@@ -1017,12 +1067,15 @@ body.dark .cf-opt,
 .cf-opt .cf-badge--muted { background: var(--cf-surface-2); color: var(--cf-muted); border-color: var(--cf-border); }
 .cf-opt .cf-badge--warn { background: var(--cf-warn-bg); color: var(--cf-warn); border-color: var(--cf-warn-border); }
 
-/* ---------- Tab 栏（唯一允许横向滚动的区域） ---------- */
+/* ---------- Tab 栏（唯一允许横向滚动的区域） ----------
+ * contain: inline-size：只给这块「横向不可折行的大块」做尺寸隔离，使其不再把 .cf-opt 的最小内容宽度顶到 ~600px
+ * （真实 Argon 下 .cf-opt 在按内容定宽的父容器里会按 min-content 撑宽）；块内无 fixed/absolute 后代，布局隔离无副作用 */
 .cf-opt .cf-tabs {
 	display: flex; gap: 4px; margin: 18px 0 14px; padding: 4px 4px 0;
 	overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch;
 	scrollbar-width: none; -ms-overflow-style: none; scroll-snap-type: x proximity;
 	border-bottom: 1px solid var(--cf-border); min-width: 0; max-width: 100%;
+	contain: inline-size;
 }
 .cf-opt .cf-tabs::-webkit-scrollbar { display: none; }
 .cf-opt .cf-tab {
@@ -1037,32 +1090,50 @@ body.dark .cf-opt,
 .cf-opt .cf-tab .cf-ico { width: 16px; height: 16px; }
 .cf-opt .cf-tab-count { font-size: 11.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: var(--cf-surface-2); border: 1px solid var(--cf-border); color: var(--cf-muted); font-variant-numeric: tabular-nums; }
 .cf-opt .cf-tab[aria-selected="true"] .cf-tab-count { background: var(--cf-accent-soft); color: var(--cf-link); }
-.cf-opt .cf-panel { min-width: 0; outline: none; }
+.cf-opt .cf-panel { min-width: 0; max-width: 100%; outline: none; }
 
 /* ---------- 卡片 / 表格 ---------- */
 .cf-opt .cf-card {
 	background: var(--cf-surface); border: 1px solid var(--cf-border); border-radius: var(--cf-radius);
-	padding: 16px; min-width: 0; box-shadow: 0 1px 2px var(--cf-shadow);
+	padding: 16px; min-width: 0; max-width: 100%; box-shadow: 0 1px 2px var(--cf-shadow);
 }
 .cf-opt .cf-card + .cf-card { margin-top: 14px; }
-.cf-opt .cf-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-.cf-opt .cf-card-title { margin: 0; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* 表格卡片尺寸隔离：历史记录卡片与候选池卡片里包着表格，表格最小内容宽度（11 列约 1000px）不得传导到祖先；
+   配合卡片内的 .cf-table-scroll 滚动容器，整页与 .cf-opt 不被撑宽，表格在容器内横向滚动查看。
+   只作用于这两张卡片（不作用于根节点或包住全部内容的容器）；卡内无 fixed 后代，渐隐条在滚动容器外、以 .cf-table-scroll-wrap 为定位基准 */
+.cf-opt .cf-history-card, .cf-opt .cf-candidates-card { contain: inline-size; }
+.cf-opt .cf-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; min-width: 0; max-width: 100%; }
+.cf-opt .cf-card-head > * { min-width: 0; max-width: 100%; }
+.cf-opt .cf-card-title { margin: 0; font-size: 15px; line-height: 1.4; font-weight: 700; display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .cf-opt .cf-card-title .cf-ico { color: var(--cf-link); }
-.cf-opt .cf-card-sub { margin: 3px 0 0; font-size: 12.5px; color: var(--cf-muted); }
-.cf-opt .cf-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.cf-opt .cf-toolbar-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
-.cf-opt .cf-toolbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.cf-opt .cf-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.cf-opt .cf-card-sub { margin: 3px 0 0; font-size: 12.5px; color: var(--cf-muted); min-width: 0; overflow-wrap: anywhere; }
+.cf-opt .cf-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.cf-opt .cf-toolbar-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.cf-opt .cf-toolbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.cf-opt .cf-table { width: 100%; border-collapse: collapse; border-spacing: 0; margin: 0; font-size: 13.5px; background-color: transparent; }
 .cf-opt .cf-table th {
 	text-align: left; font-size: 12px; font-weight: 650; color: var(--cf-muted);
-	padding: 9px 8px; border-bottom: 1px solid var(--cf-border); white-space: nowrap; vertical-align: bottom;
+	padding: 9px 8px; border-top: 0; border-bottom: 1px solid var(--cf-border); white-space: nowrap; vertical-align: bottom; background-color: transparent;
 }
-.cf-opt .cf-table td { padding: 10px 8px; border-bottom: 1px solid var(--cf-border); vertical-align: middle; min-width: 0; }
+.cf-opt .cf-table td { padding: 10px 8px; border-top: 0; border-bottom: 1px solid var(--cf-border); vertical-align: middle; min-width: 0; background-color: transparent; }
+.cf-opt .cf-td-main { min-width: 0; }
+
+/* 表格滚动兜底：容器比表格窄时只表格区域内部横向滚动，整页与卡片不被撑宽（折卡模式下不产生滚动条与渐隐）。
+ * contain: inline-size：只给滚动容器做尺寸隔离，使 11 列表格的最小内容宽度（~905px）不再传导到 .cf-opt；
+ * 左右渐隐条放在外层 .cf-table-scroll-wrap（本容器之外），不受裁剪影响；本容器内无 fixed/absolute 后代。 */
+.cf-opt .cf-table-scroll-wrap { position: relative; min-width: 0; max-width: 100%; }
+.cf-opt .cf-table-scroll { overflow-x: auto; overflow-y: hidden; max-width: 100%; min-width: 0; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; contain: inline-size; }
+.cf-opt .cf-table-fade { display: block; position: absolute; top: 0; bottom: 0; width: 28px; pointer-events: none; opacity: 0; transition: opacity .15s ease; }
+.cf-opt .cf-table-fade--left { left: 0; background: linear-gradient(to right, var(--cf-surface), transparent); }
+.cf-opt .cf-table-fade--right { right: 0; background: linear-gradient(to left, var(--cf-surface), transparent); }
+.cf-opt .cf-table-scroll-wrap.can-scroll-left .cf-table-fade--left { opacity: 1; }
+.cf-opt .cf-table-scroll-wrap.can-scroll-right .cf-table-fade--right { opacity: 1; }
+.cf-opt .cf-scroll-hint { margin-top: 8px; font-size: 12.5px; line-height: 1.5; color: var(--cf-muted); text-align: center; }
 .cf-opt .cf-table tbody tr:last-child td { border-bottom: 0; }
 .cf-opt .cf-table .cf-col-rank { width: 34px; color: var(--cf-muted); font-variant-numeric: tabular-nums; }
 .cf-opt .cf-cell-ip { font-family: var(--cf-mono); font-size: 13px; overflow-wrap: anywhere; word-break: break-word; }
 .cf-opt .cf-cell-actions { white-space: normal; }
-.cf-opt .cf-row-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cf-opt .cf-row-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
 .cf-opt .cf-row-actions .cf-btn { padding-left: 9px; padding-right: 9px; }
 .cf-opt .cf-speed-cell { display: flex; flex-direction: column; gap: 5px; min-width: 112px; }
 .cf-opt .cf-speed-text { font-family: var(--cf-mono); font-variant-numeric: tabular-nums; font-size: 13px; }
@@ -1103,13 +1174,14 @@ body.dark .cf-opt,
 /* ---------- 表单 ---------- */
 .cf-opt .cf-form-fs { border: 0; margin: 0; padding: 0; min-width: 0; }
 .cf-opt .cf-form-fs[disabled] { opacity: .72; }
-.cf-opt .cf-form-group { background: var(--cf-surface); border: 1px solid var(--cf-border); border-radius: var(--cf-radius); padding: 16px; min-width: 0; box-shadow: 0 1px 2px var(--cf-shadow); }
+.cf-opt .cf-form-group { background: var(--cf-surface); border: 1px solid var(--cf-border); border-radius: var(--cf-radius); padding: 16px; min-width: 0; max-width: 100%; box-shadow: 0 1px 2px var(--cf-shadow); }
 .cf-opt .cf-form-group + .cf-form-group { margin-top: 14px; }
-.cf-opt .cf-group-head { margin-bottom: 12px; }
-.cf-opt .cf-group-title { margin: 0; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.cf-opt .cf-group-head { margin-bottom: 12px; min-width: 0; }
+.cf-opt .cf-group-title { margin: 0; font-size: 15px; line-height: 1.4; font-weight: 700; display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .cf-opt .cf-group-title .cf-ico { color: var(--cf-link); }
-.cf-opt .cf-group-desc { margin: 4px 0 0; font-size: 12.5px; color: var(--cf-muted); }
-.cf-opt .cf-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
+.cf-opt .cf-group-desc { margin: 4px 0 0; font-size: 12.5px; color: var(--cf-muted); min-width: 0; overflow-wrap: anywhere; }
+.cf-opt .cf-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; min-width: 0; max-width: 100%; }
+.cf-opt .cf-grid > * { min-width: 0; }
 .cf-opt .cf-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .cf-opt .cf-grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .cf-opt .cf-field { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
@@ -1174,8 +1246,9 @@ body.dark .cf-opt,
 .cf-opt .cf-chip[aria-pressed="true"] { background: var(--cf-accent-strong); border-color: var(--cf-accent-strong); color: var(--cf-on-accent); }
 .cf-opt .cf-chip .cf-chip-x { font-size: 12px; opacity: .8; }
 
-.cf-opt .cf-preset-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.cf-opt .cf-preset { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 3px; text-align: left; min-height: 64px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--cf-border-strong); background: var(--cf-surface-2); color: var(--cf-text); cursor: pointer; touch-action: manipulation; }
+.cf-opt .cf-preset-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; min-width: 0; max-width: 100%; }
+.cf-opt .cf-preset-grid > * { min-width: 0; }
+.cf-opt .cf-preset { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 3px; text-align: left; min-height: 64px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--cf-border-strong); background: var(--cf-surface-2); color: var(--cf-text); cursor: pointer; touch-action: manipulation; min-width: 0; max-width: 100%; }
 .cf-opt .cf-preset:hover { border-color: var(--cf-accent); }
 .cf-opt .cf-preset[aria-pressed="true"] { border-color: var(--cf-accent); background: var(--cf-accent-soft); box-shadow: inset 0 0 0 1px var(--cf-accent); }
 .cf-opt .cf-preset-name { font-size: 14px; font-weight: 700; line-height: 1.3; }
@@ -1188,36 +1261,36 @@ body.dark .cf-opt,
 .cf-opt .cf-estimate-sub { display: block; margin-top: 2px; font-size: 12px; opacity: .9; }
 .cf-opt .cf-debounce-hint { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--cf-surface-2); border: 1px dashed var(--cf-border-strong); font-size: 13px; color: var(--cf-text); }
 .cf-opt .cf-debounce-hint.is-off { color: var(--cf-muted); }
-.cf-opt .cf-inline-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.cf-opt .cf-inline-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; min-width: 0; max-width: 100%; }
 .cf-opt .cf-inline-row > .cf-field { flex: 1 1 200px; }
-.cf-opt .cf-token-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cf-opt .cf-token-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
 .cf-opt .cf-token-row .cf-input-wrap { flex: 1 1 220px; min-width: 0; }
-.cf-opt .cf-cfst-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.cf-opt .cf-cfst-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; min-width: 0; max-width: 100%; }
 .cf-opt .cf-cfst-item { background: var(--cf-surface-2); border: 1px solid var(--cf-border); border-radius: 10px; padding: 10px 12px; min-width: 0; }
 .cf-opt .cf-cfst-k { font-size: 12px; color: var(--cf-muted); }
 .cf-opt .cf-cfst-v { margin-top: 2px; font-size: 14px; font-weight: 650; font-family: var(--cf-mono); overflow-wrap: anywhere; }
-.cf-opt .cf-channel-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 12px; }
+.cf-opt .cf-channel-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 12px; min-width: 0; max-width: 100%; }
 .cf-opt .cf-channel-row .cf-field { flex: 1 1 200px; }
-.cf-opt .cf-form-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: flex-end; margin-top: 14px; }
-.cf-opt .cf-save-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; padding: 12px 14px; background: var(--cf-surface); border: 1px solid var(--cf-border); border-radius: 12px; }
-.cf-opt .cf-save-state { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--cf-muted); min-width: 0; }
-.cf-opt .cf-save-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cf-opt .cf-form-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: flex-end; margin-top: 14px; min-width: 0; max-width: 100%; }
+.cf-opt .cf-save-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; padding: 12px 14px; background: var(--cf-surface); border: 1px solid var(--cf-border); border-radius: 12px; min-width: 0; max-width: 100%; }
+.cf-opt .cf-save-state { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--cf-muted); min-width: 0; max-width: 100%; }
+.cf-opt .cf-save-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; max-width: 100%; }
 
 /* ---------- IP 库 ---------- */
-.cf-opt .cf-seg { display: inline-flex; flex-wrap: wrap; gap: 6px; padding: 4px; border-radius: 12px; background: var(--cf-surface-2); border: 1px solid var(--cf-border); max-width: 100%; }
+.cf-opt .cf-seg { display: inline-flex; flex-wrap: wrap; gap: 6px; padding: 4px; border-radius: 12px; background: var(--cf-surface-2); border: 1px solid var(--cf-border); min-width: 0; max-width: 100%; }
 .cf-opt .cf-seg-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 12px; border-radius: 9px; border: 1px solid transparent; background: transparent; color: var(--cf-muted); font-size: 13.5px; font-weight: 650; cursor: pointer; touch-action: manipulation; white-space: nowrap; }
 .cf-opt .cf-seg-btn:hover { color: var(--cf-text); }
 .cf-opt .cf-seg-btn[aria-pressed="true"] { background: var(--cf-surface); color: var(--cf-link); border-color: var(--cf-border-strong); box-shadow: 0 1px 2px var(--cf-shadow); }
 .cf-opt .cf-seg-btn .cf-seg-count { font-size: 11.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: var(--cf-accent-soft); color: var(--cf-link); font-variant-numeric: tabular-nums; }
-.cf-opt .cf-iplist-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 12.5px; color: var(--cf-muted); margin: 12px 0 10px; }
-.cf-opt .cf-iplist-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-.cf-opt .cf-iplist-toolbar-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cf-opt .cf-iplist-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 12.5px; color: var(--cf-muted); margin: 12px 0 10px; min-width: 0; max-width: 100%; }
+.cf-opt .cf-iplist-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px; min-width: 0; max-width: 100%; }
+.cf-opt .cf-iplist-toolbar-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; max-width: 100%; }
 .cf-opt .cf-char-count { font-size: 12px; color: var(--cf-muted); font-variant-numeric: tabular-nums; }
 
 /* ---------- 历史 / 图表 ---------- */
 .cf-opt .cf-chart-card { min-width: 0; }
-.cf-opt .cf-chart-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-.cf-opt .cf-chart-legend { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 12.5px; color: var(--cf-muted); }
+.cf-opt .cf-chart-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 8px; min-width: 0; max-width: 100%; }
+.cf-opt .cf-chart-legend { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 12.5px; color: var(--cf-muted); min-width: 0; max-width: 100%; }
 .cf-opt .cf-legend-item { display: inline-flex; align-items: center; gap: 6px; }
 .cf-opt .cf-legend-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--cf-accent); flex: 0 0 auto; }
 .cf-opt .cf-legend-dot--speed { background: var(--cf-speed); }
@@ -1271,7 +1344,8 @@ body.dark .cf-opt,
 	border: 1px solid var(--cf-border); border-radius: 16px; box-shadow: var(--cf-shadow); overflow: hidden;
 }
 .cf-opt .cf-modal--wide { max-width: 660px; }
-.cf-opt .cf-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 14px 14px 10px 18px; border-bottom: 1px solid var(--cf-border); flex: 0 0 auto; }
+.cf-opt .cf-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 14px 14px 10px 18px; border-bottom: 1px solid var(--cf-border); flex: 0 0 auto; min-width: 0; }
+.cf-opt .cf-modal-head > * { min-width: 0; }
 .cf-opt .cf-modal-title { margin: 2px 0 0; font-size: 16px; font-weight: 700; line-height: 1.35; min-width: 0; overflow-wrap: anywhere; }
 .cf-opt .cf-modal-sub { margin: 3px 0 0; font-size: 12.5px; color: var(--cf-muted); overflow-wrap: anywhere; }
 .cf-opt .cf-modal-body { padding: 16px 18px; overflow-y: auto; overflow-x: hidden; min-height: 0; flex: 1 1 auto; }
@@ -1279,7 +1353,8 @@ body.dark .cf-opt,
 .cf-opt .cf-confirm-msg { margin: 0; font-size: 14px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cf-opt .cf-snippet-warn { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--cf-warn-bg); color: var(--cf-warn); border: 1px solid var(--cf-warn-border); font-size: 13px; font-weight: 600; margin-bottom: 12px; }
 .cf-opt .cf-snippet-warn .cf-ico { margin-top: 2px; }
-.cf-opt .cf-snippet-grid { display: grid; grid-template-columns: 1.4fr .7fr 1.2fr; gap: 10px; margin-bottom: 12px; }
+.cf-opt .cf-snippet-grid { display: grid; grid-template-columns: 1.4fr .7fr 1.2fr; gap: 10px; margin-bottom: 12px; min-width: 0; max-width: 100%; }
+.cf-opt .cf-snippet-grid > * { min-width: 0; }
 .cf-opt .cf-snippet-formats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .cf-opt .cf-code {
 	margin: 0; padding: 12px; border-radius: 10px; background: var(--cf-terminal-bg); color: var(--cf-terminal-text);
@@ -1287,7 +1362,8 @@ body.dark .cf-opt,
 	white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; min-height: 120px;
 }
 .cf-opt .cf-modal-meta { font-size: 12.5px; color: var(--cf-muted); margin: 0 0 10px; overflow-wrap: anywhere; }
-.cf-opt .cf-bypass-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.cf-opt .cf-bypass-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; min-width: 0; max-width: 100%; }
+.cf-opt .cf-bypass-grid > * { min-width: 0; }
 .cf-opt .cf-bypass-item { border: 1px solid var(--cf-border); border-radius: 10px; padding: 10px 12px; background: var(--cf-surface-2); min-width: 0; }
 .cf-opt .cf-bypass-k { font-size: 12px; color: var(--cf-muted); }
 .cf-opt .cf-bypass-v { margin-top: 3px; font-size: 13.5px; font-weight: 650; overflow-wrap: anywhere; }
@@ -1309,125 +1385,125 @@ body.dark .cf-opt,
 .cf-opt .cf-toast.is-leaving { opacity: 0; transition: opacity .2s ease; }
 @keyframes cf-toast-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 
-/* ---------- 响应式 ---------- */
-@media (min-width: 1240px) {
-	/* 桌面宽屏：第 4 张 KPI（对接与定时状态）文案较长，略加宽该列，让说明文字自然铺满（1440 下 4 行） */
-	.cf-opt .cf-kpi-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr); }
+/* ---------- 响应式：布局断点一律以插件根容器 .cf-opt 的实际内容宽度为准（JS 测量切类名） ----------
+ * 不在 .cf-opt 根节点或包住全部内容的内层容器上加 container-type / contain: inline-size：
+ *   真实 Argon 主题里 .cf-opt 处在按内容定宽的 flex 居中容器中，根节点做尺寸隔离可能被压到只剩内边距。
+ *   改由 JS（applyRootWidthClasses）测量 .cf-opt 内容宽度并切换 cf-w-* 类名；ResizeObserver + window.resize 触发，旧浏览器无 ResizeObserver 时仍由 resize 触发。
+ * 断点阈值 = 原视口阈值换算成根容器内容宽度（视口 ≤760 时根 padding 12，否则 padding 20 且 max-width 1240）：
+ *   旧视口 980/981 → 内容 940/941；1080 → 1040；1280 → 1200（视口 1240 起根宽已封顶 1240、内容 1200）；760 → 736；680 → 656；420 → 396。
+ * 横向不可折行的大块（.cf-tabs、.cf-table-scroll）单独加 contain: inline-size，避免把 .cf-opt 的最小内容宽度顶大。 */
+@media (max-width: 760px) {
+	/* 根容器自身的 padding 仍按视口（JS 测量内容宽度时读取实际 padding） */
+	.cf-opt { padding: 12px; }
 }
 /* 历史记录最优 IP 分段：IPv6 按冒号切成 .cf-ip-seg（段内不断行），段间 <wbr> 提供换行点；移动端卡片同样按段折行；
    非 IP 异常文本 .cf-ip-raw 允许任意换行，避免撑破容器 */
 .cf-opt .cf-history-table td.cf-h-ip .cf-ip-seg { white-space: nowrap; }
 .cf-opt .cf-history-table td.cf-h-ip .cf-ip-raw { overflow-wrap: anywhere; word-break: break-word; }
-@media (min-width: 981px) {
-	/* 历史记录桌面表格：原子值（时间/状态/触发方式/机房/延迟/丢包/速度/耗时/候选数）不得断行；
-	   最优 IP：IPv4 与 IPv6 分段均段内不断行，IPv6 仅允许在冒号分段边界换行（未压缩 39 字符地址在窄桌面折成两行，不撑破表格）；
-	   错误信息列吸收剩余宽度、限制最大宽度（320px）并设最小宽度 120px（窄桌面不被挤没，在卡片内换行）；
-	   时间列只允许在日期与时间之间的空格处断开（≥1280 保持单行） */
-	.cf-opt .cf-history-table td { white-space: nowrap; }
-	.cf-opt .cf-history-table td > .cf-td-main { min-width: 0; }
-	.cf-opt .cf-history-table td.cf-h-ip > .cf-td-main { white-space: normal; overflow-wrap: normal; word-break: normal; }
-	.cf-opt .cf-history-table td.cf-h-time > .cf-td-main { white-space: normal; }
-	.cf-opt .cf-history-table td.cf-h-time .cf-nowrap { white-space: nowrap; }
-	.cf-opt .cf-history-table td.cf-h-err { white-space: normal; }
-	.cf-opt .cf-history-table td.cf-h-err > .cf-td-main { min-width: 120px; max-width: 320px; white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
-}
-@media (min-width: 1280px) {
-	.cf-opt .cf-history-table td.cf-h-time > .cf-td-main { white-space: nowrap; }
-}
-@media (min-width: 981px) and (max-width: 1279px) {
-	/* 窄桌面：IP 列保底 160px（压缩写法 IPv6 仍单行；未压缩长地址在段间折行，不撑破表格） */
-	.cf-opt .cf-history-table td.cf-h-ip > .cf-td-main { min-width: 160px; }
-}
-@media (min-width: 981px) and (max-width: 1029px) {
-	/* 981–1029：11 列同时为原子值、错误列最小 120px 与 IP 列 160px 让路，收紧单元格左右内边距（表格不超出卡片内容宽度） */
-	.cf-opt .cf-history-table th, .cf-opt .cf-history-table td { padding-left: 4px; padding-right: 4px; }
-}
-@media (min-width: 1030px) and (max-width: 1100px) {
-	.cf-opt .cf-history-table th, .cf-opt .cf-history-table td { padding-left: 6px; padding-right: 6px; }
-}
-@media (max-width: 1080px) {
-	.cf-opt .cf-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	.cf-opt .cf-grid--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	.cf-opt .cf-cfst-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-@media (max-width: 980px) {
-	/* 候选池：窄屏折成卡片，完整显示每个字段与操作按钮 */
-	.cf-opt .cf-cand-table thead { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-	.cf-opt .cf-cand-table, .cf-opt .cf-cand-table tbody, .cf-opt .cf-cand-table tr, .cf-opt .cf-cand-table td { display: block; width: 100%; }
-	.cf-opt .cf-cand-table tr { background: var(--cf-surface-2); border: 1px solid var(--cf-border); border-radius: 12px; padding: 8px 12px; margin-bottom: 10px; }
-	.cf-opt .cf-cand-table tr:last-child { margin-bottom: 0; }
-	.cf-opt .cf-cand-table td { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 6px 0; border: 0; text-align: right; min-width: 0; }
-	.cf-opt .cf-cand-table td::before { content: attr(data-label); flex: 0 0 auto; max-width: 42%; text-align: left; font-size: 12px; font-weight: 600; color: var(--cf-muted); padding-top: 3px; }
-	.cf-opt .cf-cand-table td[data-label=""]::before { display: none; }
-	.cf-opt .cf-cand-table td > .cf-td-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
-	.cf-opt .cf-cand-table td.cf-cell-detail { display: block; text-align: left; padding-top: 2px; }
-	.cf-opt .cf-cand-table td.cf-cell-actions { display: block; text-align: left; padding-top: 8px; }
-	.cf-opt .cf-cand-table td.cf-cell-actions::before { display: block; max-width: none; padding: 0 0 6px; }
-	.cf-opt .cf-cand-table .cf-row-actions { justify-content: flex-start; }
-	.cf-opt .cf-cand-table .cf-row-actions .cf-btn { flex: 1 1 calc(50% - 6px); }
-	.cf-opt .cf-cand-table .cf-speed-cell { align-items: flex-end; width: 100%; min-width: 0; }
-	.cf-opt .cf-cand-table .cf-bar { min-width: 0; max-width: 200px; }
-	.cf-opt .cf-cand-table .cf-col-rank { color: var(--cf-muted); }
-	.cf-opt .cf-cand-table tr.cf-has-probe { margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom-color: transparent; padding-bottom: 2px; }
-	.cf-opt .cf-cand-table tr.cf-probe-row { margin-top: 0; border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; padding: 0 12px 12px; }
-	.cf-opt .cf-cand-table tr.cf-probe-row td { display: block; width: 100%; padding: 0; text-align: left; }
-	.cf-opt .cf-cand-table tr.cf-probe-row td::before { display: none; }
-}
-@media (max-width: 980px) {
-	/* 历史记录 11 列较宽：与候选池同阈值（980px），窄屏折成卡片 */
-	.cf-opt .cf-history-table thead { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-	.cf-opt .cf-history-table, .cf-opt .cf-history-table tbody, .cf-opt .cf-history-table tr, .cf-opt .cf-history-table td { display: block; width: 100%; }
-	.cf-opt .cf-history-table tr { background: var(--cf-surface-2); border: 1px solid var(--cf-border); border-radius: 12px; padding: 8px 12px; margin-bottom: 10px; }
-	.cf-opt .cf-history-table tr:last-child { margin-bottom: 0; }
-	.cf-opt .cf-history-table td { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 6px 0; border: 0; text-align: right; min-width: 0; }
-	.cf-opt .cf-history-table td::before { content: attr(data-label); flex: 0 0 auto; max-width: 40%; text-align: left; font-size: 12px; font-weight: 600; color: var(--cf-muted); padding-top: 2px; }
-	.cf-opt .cf-history-table td > .cf-td-main { flex: 1 1 auto; min-width: 0; text-align: right; overflow-wrap: anywhere; }
-	.cf-opt .cf-history-table td[data-label="错误信息"] > .cf-td-main { white-space: pre-wrap; }
-}
-@media (max-width: 760px) {
-	.cf-opt { padding: 12px; }
-	.cf-opt .cf-header { padding: 14px; border-radius: 14px; }
-	.cf-opt .cf-title { font-size: 18px; }
-	.cf-opt .cf-actions { flex: 1 1 100%; justify-content: stretch; }
-	.cf-opt .cf-actions .cf-btn { flex: 1 1 calc(50% - 4px); }
-	.cf-opt .cf-actions .cf-btn--primary { flex-basis: 100%; }
-	.cf-opt .cf-hint-line { text-align: left; }
-	.cf-opt .cf-card, .cf-opt .cf-form-group, .cf-opt .cf-progress-card, .cf-opt .cf-kpi { padding: 14px; }
-	.cf-opt .cf-grid, .cf-opt .cf-grid--3, .cf-opt .cf-grid--4 { grid-template-columns: minmax(0, 1fr); }
-	.cf-opt .cf-preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	.cf-opt .cf-cfst-grid { grid-template-columns: minmax(0, 1fr); }
-	.cf-opt .cf-snippet-grid { grid-template-columns: minmax(0, 1fr); }
-	.cf-opt .cf-bypass-grid { grid-template-columns: minmax(0, 1fr); }
-	.cf-opt .cf-save-bar { align-items: stretch; }
-	.cf-opt .cf-save-buttons { width: 100%; }
-	.cf-opt .cf-save-buttons .cf-btn { flex: 1 1 100%; }
-	.cf-opt .cf-toolbar-right { width: 100%; }
-	.cf-opt .cf-toolbar-right .cf-btn { flex: 1 1 auto; }
-	.cf-opt .cf-iplist-toolbar-group { width: 100%; }
-	.cf-opt .cf-iplist-toolbar-group .cf-btn { flex: 1 1 auto; }
-	.cf-opt .cf-modal-backdrop { padding: 10px 10px 0; align-items: flex-end; }
-	.cf-opt .cf-modal { max-width: none; border-radius: 18px 18px 0 0; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); }
-	.cf-opt .cf-modal-body { padding: 14px; }
-	.cf-opt .cf-modal-head { padding: 12px 8px 10px 14px; }
-	.cf-opt .cf-modal-foot { padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px)); }
-	.cf-opt .cf-modal-foot .cf-btn { flex: 1 1 auto; }
-}
-@media (max-width: 680px) {
-	.cf-opt .cf-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-	.cf-opt .cf-kpi--ip, .cf-opt .cf-kpi--integration { grid-column: 1 / -1; }
-	.cf-opt .cf-kpi-value { font-size: 23px; }
-	.cf-opt .cf-kpi-value--ip { font-size: 19px; }
-	.cf-opt .cf-tabs { margin-left: -4px; margin-right: -4px; padding-left: 4px; padding-right: 4px; }
-	.cf-opt .cf-seg { display: flex; width: 100%; }
-	.cf-opt .cf-seg-btn { flex: 1 1 auto; justify-content: center; padding-left: 8px; padding-right: 8px; }
-}
-@media (max-width: 420px) {
-	.cf-opt .cf-seg { flex-direction: column; }
-	.cf-opt .cf-seg-btn { width: 100%; }
-	.cf-opt .cf-actions .cf-btn { flex-basis: 100%; }
-	.cf-opt .cf-cand-table .cf-row-actions .cf-btn { flex-basis: 100%; }
-	.cf-opt .cf-title-ico { width: 38px; height: 38px; }
-}
+
+/* 宽屏（容器内容宽度 ≥1200px）：第 4 张 KPI（对接与定时状态）文案较长，略加宽该列，让说明文字自然铺满（1440 下 4 行） */
+.cf-opt.cf-w-ge1200 .cf-kpi-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr); }
+/* 历史记录桌面表格（容器内容宽度 ≥941px）：原子值（时间/状态/触发方式/机房/延迟/丢包/速度/耗时/候选数）不得断行；
+   最优 IP：IPv4 与 IPv6 分段均段内不断行，IPv6 仅允许在冒号分段边界换行（未压缩 39 字符地址在窄桌面折成两行，不撑破表格）；
+   错误信息列吸收剩余宽度、限制最大宽度（320px）并设最小宽度 120px（窄桌面不被挤没，在卡片内换行）；
+   时间列只允许在日期与时间之间的空格处断开（容器 ≥1200 保持单行） */
+.cf-opt.cf-w-ge941 .cf-history-table td { white-space: nowrap; }
+.cf-opt.cf-w-ge941 .cf-history-table td > .cf-td-main { min-width: 0; }
+.cf-opt.cf-w-ge941 .cf-history-table td.cf-h-ip > .cf-td-main { white-space: normal; overflow-wrap: normal; word-break: normal; }
+.cf-opt.cf-w-ge941 .cf-history-table td.cf-h-time > .cf-td-main { white-space: normal; }
+.cf-opt.cf-w-ge941 .cf-history-table td.cf-h-time .cf-nowrap { white-space: nowrap; }
+.cf-opt.cf-w-ge941 .cf-history-table td.cf-h-err { white-space: normal; }
+.cf-opt.cf-w-ge941 .cf-history-table td.cf-h-err > .cf-td-main { min-width: 120px; max-width: 320px; white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
+/* 窄桌面（941–1199）：IP 列保底 160px（压缩写法 IPv6 仍单行；未压缩长地址在段间折行，不撑破表格） */
+.cf-opt.cf-w-ge941:not(.cf-w-ge1200) .cf-history-table td.cf-h-ip > .cf-td-main { min-width: 160px; }
+/* 941–989（原视口 981–1029）：11 列同时为原子值、错误列最小 120px 与 IP 列 160px 让路，收紧单元格左右内边距（表格不超出卡片内容宽度） */
+.cf-opt.cf-w-ge941:not(.cf-w-ge990) .cf-history-table th, .cf-opt.cf-w-ge941:not(.cf-w-ge990) .cf-history-table td { padding-left: 4px; padding-right: 4px; }
+/* 990–1060（原视口 1030–1100）：左右内边距 6px */
+.cf-opt.cf-w-ge990:not(.cf-w-ge1061) .cf-history-table th, .cf-opt.cf-w-ge990:not(.cf-w-ge1061) .cf-history-table td { padding-left: 6px; padding-right: 6px; }
+/* 宽屏（容器 ≥1200px）：历史时间列保持单行（放在 ge941 块之后覆盖 white-space:normal） */
+.cf-opt.cf-w-ge1200 .cf-history-table td.cf-h-time > .cf-td-main { white-space: nowrap; }
+/* 中窄容器（原视口 ≤1080px）：KPI 2 列 */
+.cf-opt.cf-w-le1040 .cf-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cf-opt.cf-w-le1040 .cf-grid--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cf-opt.cf-w-le1040 .cf-cfst-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* 窄容器（原视口 ≤980px）：候选池与历史记录表格折成卡片，完整显示每个字段与操作按钮 */
+.cf-opt.cf-w-le940 .cf-cand-table thead { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.cf-opt.cf-w-le940 .cf-cand-table, .cf-opt.cf-w-le940 .cf-cand-table tbody, .cf-opt.cf-w-le940 .cf-cand-table tr, .cf-opt.cf-w-le940 .cf-cand-table td { display: block; width: 100%; }
+.cf-opt.cf-w-le940 .cf-cand-table tr { background: var(--cf-surface-2); border: 1px solid var(--cf-border); border-radius: 12px; padding: 8px 12px; margin-bottom: 10px; }
+.cf-opt.cf-w-le940 .cf-cand-table tr:last-child { margin-bottom: 0; }
+.cf-opt.cf-w-le940 .cf-cand-table td { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 6px 0; border: 0; text-align: right; min-width: 0; }
+.cf-opt.cf-w-le940 .cf-cand-table td::before { content: attr(data-label); flex: 0 0 auto; max-width: 42%; text-align: left; font-size: 12px; font-weight: 600; color: var(--cf-muted); padding-top: 3px; }
+.cf-opt.cf-w-le940 .cf-cand-table td[data-label=""]::before { display: none; }
+.cf-opt.cf-w-le940 .cf-cand-table td > .cf-td-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
+.cf-opt.cf-w-le940 .cf-cand-table td.cf-cell-detail { display: block; text-align: left; padding-top: 2px; }
+.cf-opt.cf-w-le940 .cf-cand-table td.cf-cell-actions { display: block; text-align: left; padding-top: 8px; }
+.cf-opt.cf-w-le940 .cf-cand-table td.cf-cell-actions::before { display: block; max-width: none; padding: 0 0 6px; }
+.cf-opt.cf-w-le940 .cf-cand-table .cf-row-actions { justify-content: flex-start; }
+.cf-opt.cf-w-le940 .cf-cand-table .cf-row-actions .cf-btn { flex: 1 1 calc(50% - 6px); }
+.cf-opt.cf-w-le940 .cf-cand-table .cf-speed-cell { align-items: flex-end; width: 100%; min-width: 0; }
+.cf-opt.cf-w-le940 .cf-cand-table .cf-bar { min-width: 0; max-width: 200px; }
+.cf-opt.cf-w-le940 .cf-cand-table .cf-col-rank { color: var(--cf-muted); }
+.cf-opt.cf-w-le940 .cf-cand-table tr.cf-has-probe { margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom-color: transparent; padding-bottom: 2px; }
+.cf-opt.cf-w-le940 .cf-cand-table tr.cf-probe-row { margin-top: 0; border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; padding: 0 12px 12px; }
+.cf-opt.cf-w-le940 .cf-cand-table tr.cf-probe-row td { display: block; width: 100%; padding: 0; text-align: left; }
+.cf-opt.cf-w-le940 .cf-cand-table tr.cf-probe-row td::before { display: none; }
+
+.cf-opt.cf-w-le940 .cf-history-table thead { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.cf-opt.cf-w-le940 .cf-history-table, .cf-opt.cf-w-le940 .cf-history-table tbody, .cf-opt.cf-w-le940 .cf-history-table tr, .cf-opt.cf-w-le940 .cf-history-table td { display: block; width: 100%; }
+.cf-opt.cf-w-le940 .cf-history-table tr { background: var(--cf-surface-2); border: 1px solid var(--cf-border); border-radius: 12px; padding: 8px 12px; margin-bottom: 10px; }
+.cf-opt.cf-w-le940 .cf-history-table tr:last-child { margin-bottom: 0; }
+.cf-opt.cf-w-le940 .cf-history-table td { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 6px 0; border: 0; text-align: right; min-width: 0; }
+.cf-opt.cf-w-le940 .cf-history-table td::before { content: attr(data-label); flex: 0 0 auto; max-width: 40%; text-align: left; font-size: 12px; font-weight: 600; color: var(--cf-muted); padding-top: 2px; }
+.cf-opt.cf-w-le940 .cf-history-table td > .cf-td-main { flex: 1 1 auto; min-width: 0; text-align: right; overflow-wrap: anywhere; }
+.cf-opt.cf-w-le940 .cf-history-table td[data-label="错误信息"] > .cf-td-main { white-space: pre-wrap; }
+
+/* 移动端容器（原视口 ≤760px） */
+.cf-opt.cf-w-le736 .cf-header { padding: 14px; border-radius: 14px; }
+.cf-opt.cf-w-le736 .cf-title { font-size: 18px; }
+.cf-opt.cf-w-le736 .cf-actions { flex: 1 1 100%; justify-content: stretch; }
+.cf-opt.cf-w-le736 .cf-actions .cf-btn { flex: 1 1 calc(50% - 4px); }
+.cf-opt.cf-w-le736 .cf-actions .cf-btn--primary { flex-basis: 100%; }
+.cf-opt.cf-w-le736 .cf-hint-line { text-align: left; }
+.cf-opt.cf-w-le736 .cf-card, .cf-opt.cf-w-le736 .cf-form-group, .cf-opt.cf-w-le736 .cf-progress-card, .cf-opt.cf-w-le736 .cf-kpi { padding: 14px; }
+.cf-opt.cf-w-le736 .cf-grid, .cf-opt.cf-w-le736 .cf-grid--3, .cf-opt.cf-w-le736 .cf-grid--4 { grid-template-columns: minmax(0, 1fr); }
+.cf-opt.cf-w-le736 .cf-preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cf-opt.cf-w-le736 .cf-cfst-grid { grid-template-columns: minmax(0, 1fr); }
+.cf-opt.cf-w-le736 .cf-snippet-grid { grid-template-columns: minmax(0, 1fr); }
+.cf-opt.cf-w-le736 .cf-bypass-grid { grid-template-columns: minmax(0, 1fr); }
+.cf-opt.cf-w-le736 .cf-save-bar { align-items: stretch; }
+.cf-opt.cf-w-le736 .cf-save-buttons { width: 100%; }
+.cf-opt.cf-w-le736 .cf-save-buttons .cf-btn { flex: 1 1 100%; }
+.cf-opt.cf-w-le736 .cf-toolbar-right { width: 100%; }
+.cf-opt.cf-w-le736 .cf-toolbar-right .cf-btn { flex: 1 1 auto; }
+.cf-opt.cf-w-le736 .cf-iplist-toolbar-group { width: 100%; }
+.cf-opt.cf-w-le736 .cf-iplist-toolbar-group .cf-btn { flex: 1 1 auto; }
+.cf-opt.cf-w-le736 .cf-modal-backdrop { padding: 10px 10px 0; align-items: flex-end; }
+.cf-opt.cf-w-le736 .cf-modal { max-width: none; border-radius: 18px 18px 0 0; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); }
+.cf-opt.cf-w-le736 .cf-modal-body { padding: 14px; }
+.cf-opt.cf-w-le736 .cf-modal-head { padding: 12px 8px 10px 14px; }
+.cf-opt.cf-w-le736 .cf-modal-foot { padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px)); }
+.cf-opt.cf-w-le736 .cf-modal-foot .cf-btn { flex: 1 1 auto; }
+
+/* 小容器（原视口 ≤680px）：KPI 2 列，第 1 / 第 4 张跨行占满（仅 2 列时生效） */
+.cf-opt.cf-w-le656 .cf-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cf-opt.cf-w-le656 .cf-kpi--ip, .cf-opt.cf-w-le656 .cf-kpi--integration { grid-column: 1 / -1; }
+.cf-opt.cf-w-le656 .cf-kpi-value { font-size: 23px; }
+.cf-opt.cf-w-le656 .cf-kpi-value--ip { font-size: 19px; }
+.cf-opt.cf-w-le656 .cf-tabs { margin-left: -4px; margin-right: -4px; padding-left: 4px; padding-right: 4px; }
+.cf-opt.cf-w-le656 .cf-seg { display: flex; width: 100%; }
+.cf-opt.cf-w-le656 .cf-seg-btn { flex: 1 1 auto; justify-content: center; padding-left: 8px; padding-right: 8px; }
+
+/* 更窄容器：KPI 单列，撤销跨行声明（跨行只在网格确实是 2 列时生效），网格宽度等于父容器可用宽度 */
+.cf-opt.cf-w-le480 .cf-kpi-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.cf-opt.cf-w-le480 .cf-kpi--ip, .cf-opt.cf-w-le480 .cf-kpi--integration { grid-column: auto; }
+
+/* 极窄容器（原视口 ≤420px） */
+.cf-opt.cf-w-le396 .cf-seg { flex-direction: column; }
+.cf-opt.cf-w-le396 .cf-seg-btn { width: 100%; }
+.cf-opt.cf-w-le396 .cf-actions .cf-btn { flex-basis: 100%; }
+.cf-opt.cf-w-le396 .cf-cand-table .cf-row-actions .cf-btn { flex-basis: 100%; }
+.cf-opt.cf-w-le396 .cf-title-ico { width: 38px; height: 38px; }
 @media (prefers-reduced-motion: reduce) {
 	.cf-opt *, .cf-opt *::before, .cf-opt *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
 }
@@ -1934,7 +2010,8 @@ function createApp(initial) {
 		h.statusError = el('div', { class: 'cf-banner cf-banner--danger', role: 'alert', hidden: true },
 			svgIcon('alert'), h.statusErrorText, h.statusRetryBtn);
 
-		var header = el('header', { class: 'cf-header' },
+		/* 页头用 div[role=banner] 而非 <header>：避免 Argon 主题的 header::after 色条等全局标签规则命中 */
+		var header = el('div', { class: 'cf-header', role: 'banner' },
 			el('div', { class: 'cf-header-main' },
 				el('div', { class: 'cf-title-row' },
 					el('div', { class: 'cf-title-ico' }, svgIcon('globe')),
@@ -2123,7 +2200,7 @@ function createApp(initial) {
 		var title = '';
 		var detail = '';
 		var tone = 'muted';
-		if (r.kind === 'ok') {
+		if (r.kind === 'ok' || r.kind === 'done') {
 			tone = 'ok';
 			title = '测速完成';
 			var parts = [];
@@ -2232,7 +2309,7 @@ function createApp(initial) {
 
 		if (state.recentResult) {
 			var r = state.recentResult;
-			var iconName = r.kind === 'ok' ? 'check' : (r.kind === 'failed' ? 'alert' : (r.kind === 'skipped_healthy' ? 'shield' : (r.kind === 'no_result' ? 'alert' : 'info')));
+			var iconName = (r.kind === 'ok' || r.kind === 'done') ? 'check' : (r.kind === 'failed' ? 'alert' : (r.kind === 'skipped_healthy' ? 'shield' : (r.kind === 'no_result' ? 'alert' : 'info')));
 			var head2 = el('div', { class: 'cf-progress-head' },
 				el('div', { class: 'cf-progress-title' }, svgIcon(iconName), el('span', { text: '上次测速结果' })),
 				el('button', { type: 'button', class: 'cf-icon-btn', 'aria-label': '关闭结果提示', title: '关闭', onclick: dismissRecentResult }, svgIcon('x'))
@@ -2332,7 +2409,9 @@ function createApp(initial) {
 		/* KPI 3：峰值下载速度（MB/s） */
 		var speedText = fmtSpeed(s.active_speed_mbs);
 		var cfg = s.configRaw;
-		var pingOnlyHint = asBool(cfg.disable_download) || strVal(cfg.preset) === 'ping_only' || state.lastRunMode === 'ping_only';
+		/* 纯延迟提示依据：配置关闭下载/预设为纯延迟、本次由页面发起纯延迟体检，或最近一条历史记录 mode=ping_only（后端 done 记录会带 mode） */
+		var latestHist = getRecentHistory(s.history, 1).display[0] || null;
+		var pingOnlyHint = asBool(cfg.disable_download) || strVal(cfg.preset) === 'ping_only' || state.lastRunMode === 'ping_only' || !!(latestHist && strVal(latestHist.mode) === 'ping_only');
 		var hasRun = !!(s.last_run_at || s.last_status || s.active_ip || s.active_latency_ms !== null);
 		if (speedText) {
 			var speedValue = el('div', { class: 'cf-kpi-value' });
@@ -2342,7 +2421,7 @@ function createApp(initial) {
 			speedBody.appendChild(el('div', { class: 'cf-kpi-sub', text: '峰值下载速度（MB/s）' }));
 		} else if (!hasRun) {
 			speedBody.appendChild(emptyKpi('尚未测速', '完成一次测速后显示峰值下载速度（MB/s）。', true));
-		} else if (s.last_status === 'ok' && pingOnlyHint) {
+		} else if ((s.last_status === 'ok' || s.last_status === 'done') && pingOnlyHint) {
 			speedBody.appendChild(emptyKpi('本次未测速下载（纯延迟模式）', '纯延迟体检不进行下载测速，因此没有 MB/s 数据。', true));
 		} else if (s.last_status === 'skipped_healthy') {
 			speedBody.appendChild(emptyKpi('沿用旧 IP，本次未重新下载测速', '旧 IP 健康时跳过全量测速，没有新的 MB/s 数据。', false));
@@ -2405,6 +2484,94 @@ function createApp(initial) {
 			integBody.appendChild(el('div', { class: 'cf-kpi-hint cf-wrap-any', text: NO_RESULT_HINT }));
 		if (integ.note)
 			integBody.appendChild(el('div', { class: 'cf-kpi-sub cf-wrap-any', text: integ.note }));
+	}
+
+	/* ---------- 布局断点类：按根容器 .cf-opt 的实际内容宽度切换（不依赖 container-type，根节点不做尺寸隔离） ----------
+	 * 阈值 = 原视口阈值换算成根容器内容宽度（视口 ≤760 时 padding 12，否则 padding 20 且 max-width 1240）：
+	 *   980/981 → 940/941；1080 → 1040；1280 → 1200（视口 1240 起根宽封顶 1240、内容 1200）；760 → 736；680 → 656；420 → 396。
+	 * 内容宽度用 getBoundingClientRect().width 减去左右 padding/border，保留小数（容器查询同样按内容盒精确比较）。 */
+
+	var ROOT_W_CLASSES = [
+		'cf-w-ge1200', 'cf-w-ge1061', 'cf-w-ge990', 'cf-w-ge941',
+		'cf-w-le1040', 'cf-w-le940', 'cf-w-le736', 'cf-w-le656', 'cf-w-le480', 'cf-w-le396'
+	];
+
+	function applyRootWidthClasses() {
+		var root = refs.root;
+		if (!root || state.destroyed || !root.isConnected)
+			return;
+		var rect;
+		try { rect = root.getBoundingClientRect(); } catch (e) { return; }
+		if (!rect || !(rect.width > 0))
+			return;
+		var cs = null;
+		try { cs = window.getComputedStyle(root); } catch (e) { cs = null; }
+		var padL = cs ? (parseFloat(cs.paddingLeft) || 0) : 0;
+		var padR = cs ? (parseFloat(cs.paddingRight) || 0) : 0;
+		var borL = cs ? (parseFloat(cs.borderLeftWidth) || 0) : 0;
+		var borR = cs ? (parseFloat(cs.borderRightWidth) || 0) : 0;
+		var cw = rect.width - padL - padR - borL - borR;
+		var want = {
+			'cf-w-ge1200': cw >= 1200,
+			'cf-w-ge1061': cw >= 1061,
+			'cf-w-ge990': cw >= 990,
+			'cf-w-ge941': cw >= 941,
+			'cf-w-le1040': cw <= 1040,
+			'cf-w-le940': cw <= 940,
+			'cf-w-le736': cw <= 736,
+			'cf-w-le656': cw <= 656,
+			'cf-w-le480': cw <= 480,
+			'cf-w-le396': cw <= 396
+		};
+		for (var i = 0; i < ROOT_W_CLASSES.length; i++) {
+			var name = ROOT_W_CLASSES[i];
+			var on = !!want[name];
+			if (on) {
+				if (!root.classList.contains(name))
+					root.classList.add(name);
+			} else if (root.classList.contains(name)) {
+				root.classList.remove(name);
+			}
+		}
+	}
+
+	/* ---------- 表格滚动兜底（容器比表格窄时只表格区域内部横向滚动，整页与卡片不被撑宽） ---------- */
+
+	function syncTableScroll(part) {
+		if (!part || !part.tableScroll || !part.tableWrap || !part.table)
+			return;
+		var sc = part.tableScroll;
+		var wrap = part.tableWrap;
+		var visible = !wrap.hidden && !part.table.hidden && sc.clientWidth > 0;
+		var max = sc.scrollWidth - sc.clientWidth;
+		var can = visible && max > 1;
+		wrap.classList[can ? 'add' : 'remove']('is-scrollable');
+		wrap.classList[(can && sc.scrollLeft > 1) ? 'add' : 'remove']('can-scroll-left');
+		wrap.classList[(can && sc.scrollLeft < max - 1) ? 'add' : 'remove']('can-scroll-right');
+		if (part.scrollHint)
+			part.scrollHint.hidden = !can;
+	}
+
+	function updateTableScrollHints() {
+		syncTableScroll(refs.candidates);
+		syncTableScroll(refs.history);
+	}
+
+	function bindTableScroll(part) {
+		if (!part || !part.tableScroll)
+			return;
+		part.tableScroll.addEventListener('scroll', function() { syncTableScroll(part); }, { passive: true });
+	}
+
+	function setTableVisible(part, visible) {
+		if (!part)
+			return;
+		if (part.table)
+			part.table.hidden = !visible;
+		if (part.tableWrap)
+			part.tableWrap.hidden = !visible;
+		if (part.scrollHint && !visible)
+			part.scrollHint.hidden = true;
 	}
 
 	/* ---------- 候选池 ---------- */
@@ -2529,7 +2696,7 @@ function createApp(initial) {
 
 		clearNode(c.tbody);
 		if (!s) {
-			c.table.hidden = true;
+			setTableVisible(c, false);
 			c.empty.hidden = false;
 			clearNode(c.empty);
 			if (state.statusError) {
@@ -2541,20 +2708,22 @@ function createApp(initial) {
 				c.empty.appendChild(svgIcon('list'));
 				c.empty.appendChild(el('div', { class: 'cf-empty-title', text: '正在加载候选池…' }));
 			}
+			syncTableScroll(c);
 			return;
 		}
 		if (!list.length) {
-			c.table.hidden = true;
+			setTableVisible(c, false);
 			c.empty.hidden = false;
 			clearNode(c.empty);
 			c.empty.appendChild(svgIcon('list'));
 			c.empty.appendChild(el('div', { class: 'cf-empty-title', text: '暂无候选结果' }));
 			c.empty.appendChild(el('div', { class: 'cf-empty-desc', text: '完成一次测速后，这里会列出延迟低、速度好的优选 IP。' }));
 			c.empty.appendChild(el('button', { type: 'button', class: 'cf-btn cf-btn--primary cf-btn--sm', onclick: function() { handleStartRun('normal'); } }, svgIcon('play'), el('span', { text: '立即测速' })));
+			syncTableScroll(c);
 			return;
 		}
 		c.empty.hidden = true;
-		c.table.hidden = false;
+		setTableVisible(c, true);
 
 		list.forEach(function(cand, idx) {
 			var ip = strVal(cand.ip);
@@ -2668,6 +2837,7 @@ function createApp(initial) {
 				c.tbody.appendChild(detailTr);
 			}
 		});
+		syncTableScroll(c);
 	}
 
 	/* ---------- 动作：开始 / 停止 / 复测 / 设为当前 / 导出 / 自检 ---------- */
@@ -4841,15 +5011,16 @@ function createApp(initial) {
 		renderHistoryChart();
 		clearNode(refs.history.tableBody);
 		if (!rows.length) {
-			refs.history.table.hidden = true;
+			setTableVisible(refs.history, false);
 			refs.history.empty.hidden = false;
 			clearNode(refs.history.empty);
 			refs.history.empty.appendChild(svgIcon('clock'));
 			refs.history.empty.appendChild(el('div', { class: 'cf-empty-title', text: '暂无历史记录' }));
 			refs.history.empty.appendChild(el('div', { class: 'cf-empty-desc', text: '完成一次测速后，这里会显示近 20 次记录与趋势。' }));
+			syncTableScroll(refs.history);
 			return;
 		}
-		refs.history.table.hidden = false;
+		setTableVisible(refs.history, true);
 		refs.history.empty.hidden = true;
 		rows.forEach(function(h) {
 			var tr = el('tr');
@@ -4882,6 +5053,7 @@ function createApp(initial) {
 			addCell('错误信息', strVal(h.error) || '—', 'cf-wrap-any', 'cf-h-err');
 			refs.history.tableBody.appendChild(tr);
 		});
+		syncTableScroll(refs.history);
 	}
 
 	function buildHistoryPanel() {
@@ -4925,6 +5097,14 @@ function createApp(initial) {
 			refs.history.tableBody
 		);
 		refs.history.empty = el('div', { class: 'cf-empty', hidden: true });
+		refs.history.tableScroll = el('div', { class: 'cf-table-scroll' }, refs.history.table);
+		refs.history.tableWrap = el('div', { class: 'cf-table-scroll-wrap' },
+			refs.history.tableScroll,
+			el('span', { class: 'cf-table-fade cf-table-fade--left', 'aria-hidden': 'true' }),
+			el('span', { class: 'cf-table-fade cf-table-fade--right', 'aria-hidden': 'true' })
+		);
+		refs.history.scrollHint = el('div', { class: 'cf-scroll-hint', hidden: true, text: '左右滑动查看更多' });
+		bindTableScroll(refs.history);
 		refs.history.tableCard = el('div', { class: 'cf-card cf-history-card' },
 			el('div', { class: 'cf-card-head' },
 				el('div', null,
@@ -4932,7 +5112,8 @@ function createApp(initial) {
 					el('p', { class: 'cf-card-sub', text: '包含成功、失败、已停止、「旧 IP 健康 · 已跳过」与「无达标 IP」。' })
 				)
 			),
-			refs.history.table,
+			refs.history.tableWrap,
+			refs.history.scrollHint,
 			refs.history.empty
 		);
 
@@ -5109,6 +5290,14 @@ function createApp(initial) {
 			refs.candidates.tbody
 		);
 		refs.candidates.empty = el('div', { class: 'cf-empty', hidden: true });
+		refs.candidates.tableScroll = el('div', { class: 'cf-table-scroll' }, refs.candidates.table);
+		refs.candidates.tableWrap = el('div', { class: 'cf-table-scroll-wrap' },
+			refs.candidates.tableScroll,
+			el('span', { class: 'cf-table-fade cf-table-fade--left', 'aria-hidden': 'true' }),
+			el('span', { class: 'cf-table-fade cf-table-fade--right', 'aria-hidden': 'true' })
+		);
+		refs.candidates.scrollHint = el('div', { class: 'cf-scroll-hint', hidden: true, text: '左右滑动查看更多' });
+		bindTableScroll(refs.candidates);
 		return el('div', { class: 'cf-card cf-candidates-card' },
 			el('div', { class: 'cf-card-head' },
 				el('div', null,
@@ -5118,7 +5307,8 @@ function createApp(initial) {
 				el('div', { class: 'cf-toolbar-right' }, refs.candidates.exportBtn)
 			),
 			refs.candidates.hint,
-			refs.candidates.table,
+			refs.candidates.tableWrap,
+			refs.candidates.scrollHint,
 			refs.candidates.empty
 		);
 	}
@@ -5205,6 +5395,8 @@ function createApp(initial) {
 		} else if (key === 'history') {
 			renderHistoryChart();
 		}
+		applyRootWidthClasses();
+		updateTableScrollHints();
 		if (focusTab && btn) {
 			try { btn.focus({ preventScroll: true }); } catch (e) { try { btn.focus(); } catch (e2) { /* 忽略 */ } }
 		}
@@ -5355,7 +5547,11 @@ function createApp(initial) {
 	}
 
 	function onWindowResize() {
-		if (state.destroyed || state.activeTab !== 'history')
+		if (state.destroyed)
+			return;
+		applyRootWidthClasses();
+		updateTableScrollHints();
+		if (state.activeTab !== 'history')
 			return;
 		var w = Math.round(refs.history.chartBox ? (refs.history.chartBox.clientWidth || 0) : 0);
 		if (w > 0 && w !== state.chart.lastWidth)
@@ -5441,16 +5637,33 @@ function createApp(initial) {
 		document.addEventListener('visibilitychange', onVisibilityChange);
 		window.addEventListener('beforeunload', onBeforeUnload);
 		window.addEventListener('resize', onWindowResize);
-		if (typeof ResizeObserver === 'function' && refs.history.chartBox) {
+		if (typeof ResizeObserver === 'function') {
 			resizeObserver = new ResizeObserver(function() {
-				if (state.destroyed || state.activeTab !== 'history')
+				if (state.destroyed)
+					return;
+				applyRootWidthClasses();
+				updateTableScrollHints();
+				if (state.activeTab !== 'history' || !refs.history.chartBox)
 					return;
 				var w = Math.round(refs.history.chartBox.clientWidth || 0);
 				if (w > 0 && w !== state.chart.lastWidth)
 					renderHistoryChart();
 			});
-			resizeObserver.observe(refs.history.chartBox);
+			if (refs.history.chartBox)
+				resizeObserver.observe(refs.history.chartBox);
+			if (refs.root)
+				resizeObserver.observe(refs.root);
 		}
+		/* 根节点由 LuCI 在 render 返回后挂载：挂载后立即按实际宽度切断点类（ResizeObserver 首帧也会触发，这里兜底无 ResizeObserver 的旧浏览器） */
+		if (typeof window.requestAnimationFrame === 'function') {
+			window.requestAnimationFrame(function() {
+				if (!state.destroyed)
+					applyRootWidthClasses();
+			});
+		}
+		addTimer(applyRootWidthClasses, 0);
+		applyRootWidthClasses();
+		updateTableScrollHints();
 		startPolling();
 		return root;
 	}

@@ -13,6 +13,8 @@
 </script>
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex, nofollow">
+<!-- 内联 SVG 图标（沿用顶栏云朵图形，零外部请求；整个 SVG 经 encodeURIComponent 编码，命名空间标识也被百分号编码，原始文本中不含任何外部链接地址） -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2048%2048'%3E%3Crect%20x%3D'2'%20y%3D'2'%20width%3D'44'%20height%3D'44'%20rx%3D'13'%20fill%3D'%232563eb'%2F%3E%3Cpath%20d%3D'M6%2016c0-5.5%204.5-10%2010-10%203.4%200%206.4%201.7%208.2%204.3'%20fill%3D'none'%20stroke%3D'%2360a5fa'%20stroke-width%3D'3'%20stroke-linecap%3D'round'%20opacity%3D'.85'%2F%3E%3Cpath%20d%3D'M15%2031h18.5a5.5%205.5%200%200%200%20.6-10.97A8.5%208.5%200%200%200%2017.6%2018.3%206.6%206.6%200%200%200%2015%2031Z'%20fill%3D'%23ffffff'%20fill-opacity%3D'.95'%2F%3E%3Cpath%20d%3D'M19%2036h12'%20stroke%3D'%23ffffff'%20stroke-width%3D'2.4'%20stroke-linecap%3D'round'%20stroke-opacity%3D'.85'%2F%3E%3C%2Fsvg%3E">
 <title>Cloudflare 节点优选 · 测速状态页</title>
 <style>
 :root {
@@ -950,6 +952,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 
   var STATUS_LABELS = {
     ok: '成功',
+    done: '已完成',
     failed: '失败',
     stopped: '已停止',
     skipped_healthy: '旧 IP 健康 · 已跳过',
@@ -968,7 +971,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
   function statusInfo(key) {
     var k = cleanStr(key, 80);
     if (STATUS_LABELS[k]) {
-      var tone = k === 'ok' ? 'ok' : (k === 'failed' ? 'danger' : (k === 'skipped_healthy' ? 'info' : 'warn'));
+      var tone = (k === 'ok' || k === 'done') ? 'ok' : (k === 'failed' ? 'danger' : (k === 'skipped_healthy' ? 'info' : 'warn'));
       return { key: k, label: STATUS_LABELS[k], tone: tone };
     }
     if (k) {
@@ -1085,7 +1088,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
     card3.appendChild(val3);
     var speedSub = '暂无下载速度数据';
     if (!(d.active_speed_mbs !== null && d.active_speed_mbs > 0)) {
-      if (d.last_status === 'ok') speedSub = '本次未测速下载（纯延迟模式）';
+      if (d.last_status === 'ok' || d.last_status === 'done') speedSub = '本次未测速下载（纯延迟模式）';
       else if (d.last_status === 'skipped_healthy') speedSub = '旧 IP 健康 · 本次未测速下载';
       else if (d.last_status === 'no_result') speedSub = '本次无达标 IP，暂无下载速度';
     } else {
