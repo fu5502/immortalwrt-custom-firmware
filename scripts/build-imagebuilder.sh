@@ -7,6 +7,7 @@ PROFILE="${PROFILE:-generic}"
 ROOTFS_PARTSIZE="${ROOTFS_PARTSIZE:-2048}"
 IMAGEBUILDER_URL="${IMAGEBUILDER_URL:-}"
 HOMEPAGE_API_REPO="${HOMEPAGE_API_REPO:-fu5502/luci-app-homepage-api}"
+CF_OPTIMIZE_REPO="${CF_OPTIMIZE_REPO:-fu5502/luci-app-cf-optimize}"
 OPENBOX_REPO="${OPENBOX_REPO:-liandu2024/Open-Box}"
 DOWNLOAD_BASE="${DOWNLOAD_BASE:-https://downloads.immortalwrt.org/releases}"
 BUILD_UPSTREAM_PACKAGES="${BUILD_UPSTREAM_PACKAGES:-${BUILD_UPSTREAM_PROXY_PACKAGES:-1}}"
@@ -556,6 +557,13 @@ rsync -a "${workdir}/homepage-api/root/" "${custom_files}/"
 mkdir -p "${custom_files}/www"
 rsync -a "${workdir}/homepage-api/htdocs/" "${custom_files}/www/"
 
+echo "Embedding CF Optimize plugin files from ${CF_OPTIMIZE_REPO}"
+git clone --depth 1 "https://github.com/${CF_OPTIMIZE_REPO}.git" "${workdir}/cf-optimize"
+cf_optimize_commit="$(git -C "${workdir}/cf-optimize" rev-parse HEAD)"
+rsync -a "${workdir}/cf-optimize/root/" "${custom_files}/"
+mkdir -p "${custom_files}/www"
+rsync -a "${workdir}/cf-optimize/htdocs/" "${custom_files}/www/"
+
 echo "Embedding Open-Box from ${OPENBOX_REPO}"
 openbox_release_json="$(github_api_curl --retry 3 "https://api.github.com/repos/${OPENBOX_REPO}/releases/latest" || true)"
 if [ -n "${openbox_release_json}" ]; then
@@ -665,6 +673,7 @@ echo "Target: ${TARGET_PATH}"
 echo "Profile: ${PROFILE}"
 echo "Rootfs partsize: ${ROOTFS_PARTSIZE} MB"
 echo "Homepage API commit: ${homepage_api_commit}"
+echo "CF Optimize commit: ${cf_optimize_commit}"
 echo "Upstream package refresh: ${BUILD_UPSTREAM_PACKAGES}"
 echo "Upstream package sources:"
 sed 's/^/  /' "${upstream_summary}"
@@ -715,6 +724,7 @@ cat > "${artifacts}/upstream-fingerprint.json" <<EOF
   "openclash_tag": "${openclash_tag}",
   "passwall_commit": "${passwall_commit}",
   "homepage_api_commit": "${homepage_api_commit}",
+  "cf_optimize_commit": "${cf_optimize_commit}",
   "local_sha": "${GITHUB_SHA:-$(git -C "${workspace}" rev-parse HEAD 2>/dev/null || echo "unknown")}"
 }
 EOF
@@ -735,6 +745,8 @@ ImageBuilder: ${IMAGEBUILDER_URL}
 SDK: ${SDK_URL}
 Homepage API source: https://github.com/${HOMEPAGE_API_REPO}
 Homepage API commit: ${homepage_api_commit}
+CF Optimize source: https://github.com/${CF_OPTIMIZE_REPO}
+CF Optimize commit: ${cf_optimize_commit}
 Upstream package refresh: ${BUILD_UPSTREAM_PACKAGES}
 Upstream apk repository config: ${UPSTREAM_APK_REPOSITORIES_FILE}
 Upstream release apk config: ${UPSTREAM_RELEASE_APKS_FILE}

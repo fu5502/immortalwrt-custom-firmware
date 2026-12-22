@@ -110,6 +110,7 @@ jobs:
             echo "- Profile: generic"
             echo "- Rootfs partsize: ${ROOTFS_PARTSIZE} MB"
             echo "- Homepage API plugin is embedded from the latest fu5502/luci-app-homepage-api default branch"
+            echo "- CF Optimize plugin is embedded from the latest fu5502/luci-app-cf-optimize default branch"
             echo "- ImageBuilder: ${IMAGEBUILDER_URL}"
             echo "- Upstream plugin refresh: ${BUILD_UPSTREAM_PACKAGES}"
             echo "- Upstream apk repositories are configured in config/upstream-apk-repositories.txt"
