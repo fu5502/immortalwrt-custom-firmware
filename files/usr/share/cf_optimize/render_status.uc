@@ -5,13 +5,13 @@
 //   1. 解析 CloudflareST 的 result.csv（兼容 6 列与 7 列）。
 //   2. 只读体检 Open-Box / mihomo：只统计节点配置里对优选域名和当前优选 IP 的引用次数与版本号，
 //      不输出任何节点凭据。
-//   3. 生成 state.json、history.json，并把可公开的字段注入模板生成 /www/cf-status.html。
+//   3. 生成 state.json、history.json（由 LuCI 页面「服务 → CF 节点优选」读取展示）。
 //
 // 用法：
 //   render_status.uc
-//       重新渲染 state.json 与状态页（不改历史）
+//       重新生成 state.json（不改历史）
 //   render_status.uc --finish <status> <trigger> <mode> <duration_sec> <note> <bypass_mode>
-//       记录一次运行结果并渲染
+//       记录一次运行结果并生成 state.json
 
 'use strict';
 
@@ -25,8 +25,6 @@ const WORKDIR = '/root/cf_optimize';
 const RESULT = `${WORKDIR}/result.csv`;
 const STATE = `${WORKDIR}/state.json`;
 const HISTORY = `${WORKDIR}/history.json`;
-const TEMPLATE = `${WORKDIR}/cf-status.tpl.html`;
-const STATUS_HTML = '/www/cf-status.html';
 const RUNTIME = '/tmp/cf-optimize-runtime.json';
 const LOCK = '/tmp/cf-optimize.lock';
 const VERSION_CACHE = `${WORKDIR}/cfst.version`;
@@ -38,14 +36,6 @@ const KERNEL_FILE = '/opt/open-box/etc/router-kernel';
 const HOSTS = '/etc/hosts';
 
 const STAGES = ['idle', 'starting', 'testing_latency', 'testing_speed', 'updating_hosts', 'rendering', 'done', 'stopped', 'failed'];
-
-// 允许出现在免登录状态页里的字段
-const PUBLIC_KEYS = [
-	'generated_at', 'running', 'stage', 'stage_label', 'percent',
-	'last_run_at', 'last_status', 'last_duration_sec', 'bypass_mode', 'bypass_note',
-	'active_ip', 'active_ip_source', 'active_colo', 'active_latency_ms', 'active_loss_pct', 'active_speed_mbs',
-	'cron_enabled', 'next_cron', 'integration', 'candidates', 'history', 'status_page_ready'
-];
 
 function die(msg) {
 	warn(`[render_status] ${msg}\n`);
@@ -424,8 +414,6 @@ function build_state(c, finish) {
 		write_hosts: cfg_flag(c, 'write_hosts'),
 		hosts_domain: domain_ok(hosts_domain) ? hosts_domain : '',
 		hosts_entry_ip: hosts_entry_ip(hosts_domain),
-		status_page_url: '/cf-status.html',
-		status_page_ready: access(STATUS_HTML) ? true : false,
 		integration,
 		candidates,
 		history: (type(history) == 'array') ? history : []
@@ -486,51 +474,6 @@ function record_history(c, finish, result) {
 	return history;
 }
 
-// ---------- 状态页 ----------
-function public_state(state) {
-	const pub = {};
-	for (let k in PUBLIC_KEYS) pub[k] = state[k] ?? null;
-	return pub;
-}
-
-function render_html(state) {
-	const payload = replace(sprintf('%.J', public_state(state)), '</', '<\\/');
-	let tpl = read_text(TEMPLATE);
-	if (tpl == null || index(tpl, '__CF_STATE_JSON__') < 0) {
-		// 模板尚未安装：生成一个简单的占位页，保证 /cf-status.html 不再是 404
-		const s = state;
-		tpl = `<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CF 节点优选状态</title>
-<style>
-body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;padding:24px;background:#f5f6f8;color:#222}
-@media (prefers-color-scheme:dark){body{background:#111;color:#ddd}}
-main{max-width:720px;margin:0 auto}h1{font-size:1.3rem}
-dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;background:#fff;padding:16px;border-radius:10px}
-@media (prefers-color-scheme:dark){dl{background:#1c1c1c}}
-dd{margin:0;font-family:ui-monospace,Consolas,monospace;word-break:break-all}
-.note{font-size:.9rem;opacity:.75}
-</style></head><body><main>
-<h1>CF 节点优选状态</h1>
-<dl>
-<dt>最后测速</dt><dd>${s.last_run_at ?? '尚未测速'}</dd>
-<dt>当前优选 IP</dt><dd>${s.active_ip ?? '无'}</dd>
-<dt>机房</dt><dd>${s.active_colo ?? '-'}</dd>
-<dt>延迟</dt><dd>${(s.active_latency_ms != null) ? s.active_latency_ms + ' ms' : '-'}</dd>
-<dt>下载速度</dt><dd>${(s.active_speed_mbs != null) ? s.active_speed_mbs + ' MB/s' : '-'}</dd>
-</dl>
-<p class="note">${s.integration?.note ?? ''}</p>
-<p class="note">状态页完整界面尚未安装，当前为简化显示。</p>
-</main></body></html>
-`;
-	}
-	else {
-		tpl = replace(tpl, '__CF_STATE_JSON__', payload);
-	}
-	return tpl;
-}
-
 // ---------- 入口 ----------
 function main() {
 	const c = cursor();
@@ -568,7 +511,6 @@ function main() {
 
 	const state = build_state(c, finish);
 	atomic_write(STATE, sprintf('%.J\n', state));
-	atomic_write(STATUS_HTML, render_html(state));
 	printf('ok status=%s candidates=%d running=%s\n', state.last_status ?? 'none', length(state.candidates), state.running);
 }
 

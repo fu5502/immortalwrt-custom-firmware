@@ -30,7 +30,6 @@ const STOP_FLAG = '/tmp/cf-optimize.stop';
 const CRONTAB = '/etc/crontabs/root';
 const CRON_TAG = '# CF-OPTIMIZE-CRON';
 const SECRET_FILE = '/etc/cf_optimize.secret';
-const STATUS_HTML = '/www/cf-status.html';
 const LATEST_CACHE = `/tmp/cf-optimize-latest.txt`;
 const CFG = 'cf_optimize';
 
@@ -273,9 +272,9 @@ function wait_lock_gone(seconds) {
 	return trim(run(`i=0; while [ $i -lt ${int(seconds)} ]; do [ -e ${LOCK} ] || { echo gone; break; }; sleep 1; i=$((i + 1)); done`) ?? '', ' \t\r\n') == 'gone';
 }
 
-// ---------- 渲染 ----------
+// ---------- 状态生成 ----------
 function render() {
-	// 重新生成 state.json 与状态页；失败不影响接口返回
+	// 重新生成 state.json；失败不影响接口返回
 	run(`ucode ${shellquote(RENDER)} >/dev/null 2>&1`);
 }
 
@@ -397,8 +396,6 @@ function get_status() {
 		write_hosts: cfg_flag(c, 'write_hosts'),
 		hosts_domain: cfg(c, 'hosts_domain', 'cf-proxy.local'),
 		hosts_entry_ip: s.hosts_entry_ip ?? '',
-		status_page_url: '/cf-status.html',
-		status_page_ready: access(STATUS_HTML) ? true : false,
 		integration: s.integration ?? { engine: 'none', engine_version: '', use_system_hosts: null, cf_proxy_ref_count: 0, active_ip_ref_count: 0, in_use: false, note: '' },
 		candidates: cands,
 		history: hist,
