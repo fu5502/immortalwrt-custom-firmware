@@ -155,6 +155,7 @@ https://github.com/fu5502/luci-app-homepage-api
 - 核心脚本：`/root/cf_optimize/cf-autoupdate.sh`（执行测速、提取最优 IP、接管 Argo Tunnel 并刷新 DNS）
 - 测速工具与 IP 库：`/root/cf_optimize/CloudflareST`、`ip.txt`、`ipv6.txt`
 - 保留配置升级：`/root/cf_optimize/` 已加入 `/etc/sysupgrade.conf`，升级固件不会丢失本地测速数据与自定义参数。
+- 手动测速开关：`manual_enabled` 默认 `0`（关闭），需在 LuCI 页面打开「允许手动测速」后才能手动触发测速；定时测速与 CLI 应急不受影响。
 
 ## 固件在线更新（LuCI Web 界面与终端一键升级）
 
