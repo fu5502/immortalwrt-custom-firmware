@@ -76,7 +76,7 @@ var STAGE_LABELS = {
 	testing_latency: '延迟测速中',
 	testing_speed: '下载测速中',
 	updating_hosts: '更新 Hosts 中',
-	rendering: '生成状态页中',
+	rendering: '整理结果中',
 	done: '已完成',
 	stopped: '已停止',
 	failed: '已失败'
@@ -93,6 +93,9 @@ var STATUS_LABELS = {
 
 /* 无达标 IP（no_result）：可操作说明，统一用于 KPI 卡提示与运行结束反馈 */
 var NO_RESULT_HINT = '没有候选 IP 达到当前阈值，可在「参数与定时」里放宽延迟 / 丢包 / 速度下限后重测。';
+
+/* 「允许手动测速」总开关关闭且未在测速时，禁用按钮的 title / aria-label 与可见提示共用的文案 */
+var MANUAL_LOCK_HINT = '已锁定 · 开启后可手动测速';
 
 /* probeIp.ports 四态字符串（open / refused / timeout / unknown）+ 旧布尔 false 兼容态 off */
 var PORT_STATE_LABELS = { open: '通', refused: '拒绝', timeout: '超时', unknown: '未知', off: '断' };
@@ -450,6 +453,26 @@ function formatDuration(v) {
 	return m + ' 分 ' + s + ' 秒';
 }
 
+/* 元信息栏「耗时」专用格式：198 →「3 分 18 秒」、18 →「18 秒」、缺失/非法 →「—」。
+ * 不改动 formatDuration（历史表与最近结果仍用它的「18.0 s」写法）。 */
+function formatDurationText(v) {
+	var n = toNum(v);
+	if (n === null || n < 0)
+		return '—';
+	var total = Math.round(n);
+	if (total < 60)
+		return total + ' 秒';
+	var m = Math.floor(total / 60);
+	var s = total - m * 60;
+	return m + ' 分 ' + s + ' 秒';
+}
+
+/* 元信息栏「测速核心」：'1.19.34' / 'v1.19.34' →「cfst v1.19.34」，空 →「—」 */
+function formatCfstVersion(v) {
+	var t = strVal(v).replace(/^[vV]/, '');
+	return t ? 'cfst v' + t : '—';
+}
+
 /* 静态 SVG 命名空间探测：字符串是纯常量，不含任何动态值，节点也不挂载到文档 */
 var SVG_NS = (function() {
 	var probe = document.createElement('div');
@@ -723,15 +746,17 @@ var STYLE_TEXT = `.cf-opt, .cf-opt *, .cf-opt *::before, .cf-opt *::after { box-
 	--cf-radius: 4px;
 
 	position: relative;
-	/* 根容器：显式 width:100% + max-width + min-width:0，在按内容定宽的 flex 居中父容器（真实 Argon 主题）里也等于父容器可用宽度；
-	   宽屏下仍以 1240px 为上限居中。这里刻意不加 container-type / contain: inline-size——根节点做尺寸隔离会被按内容定宽的父容器压到只剩内边距；
+	/* 根容器：全宽铺满（与 Argon 顶部标题栏及其他「服务」插件左右齐平），不设 max-width 上限、不居中；
+	   显式 width:100% + min-width:0，在按内容定宽的 flex 居中父容器（真实 Argon 主题）里也等于父容器可用宽度。
+	   这里刻意不加 container-type / contain: inline-size——根节点做尺寸隔离会被按内容定宽的父容器压到只剩内边距；
 	   布局断点改由 JS 测量本节点内容宽度并切换 cf-w-* 类名（见样式末尾响应式区）。 */
 	width: 100%;
-	max-width: 100%;
-	max-width: min(1240px, 100%);
+	max-width: none;
 	min-width: 0;
-	margin: 0 auto;
-	padding: 20px;
+	box-sizing: border-box;
+	margin: 0;
+	/* 左右不留内边距：卡片左右边缘与 Argon 顶部蓝色标题栏、其他「服务」插件齐平；上下各留 20px */
+	padding: 20px 0;
 	background: var(--cf-bg);
 	color: var(--cf-text);
 	font-family: inherit;
@@ -967,7 +992,10 @@ var STYLE_TEXT = `.cf-opt, .cf-opt *, .cf-opt *::before, .cf-opt *::after { box-
 .cf-opt .cf-title-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .cf-opt .cf-title { margin: 0; padding: 0; border: 0; font-size: 18px; line-height: 1.4; font-weight: 600; color: var(--cf-text); min-width: 0; overflow-wrap: anywhere; }
 .cf-opt .cf-subtitle { margin: 2px 0 0; font-size: 13px; font-weight: 400; color: var(--cf-muted); min-width: 0; overflow-wrap: anywhere; }
-.cf-opt .cf-status-line { margin: 8px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--cf-muted); min-width: 0; overflow-wrap: anywhere; }
+.cf-opt .cf-state-line { margin: 8px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--cf-muted); min-width: 0; overflow-wrap: anywhere; }
+/* 元信息栏（原独立页面独有的 上次测速时间 / 耗时 / 测速核心）：朴素一行文字，窄屏只在条目之间换行，数字不拆断 */
+.cf-opt .cf-meta-line { margin: 4px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--cf-muted); min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.cf-opt .cf-meta-item { display: inline-block; white-space: nowrap; max-width: 100%; }
 .cf-opt .cf-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .cf-opt .cf-pills:empty { display: none; }
 .cf-opt .cf-pill {
@@ -986,10 +1014,33 @@ var STYLE_TEXT = `.cf-opt, .cf-opt *, .cf-opt *::before, .cf-opt *::after { box-
 .cf-opt .cf-pill--running .cf-dot { animation: cf-pulse 1.2s ease-in-out infinite; }
 @keyframes cf-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 
-.cf-opt .cf-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; flex: 1 1 360px; min-width: 0; max-width: 100%; }
-.cf-opt .cf-actions .cf-btn { flex: 0 1 auto; max-width: 100%; }
-.cf-opt .cf-actions .cf-btn--primary { min-width: 112px; }
+/* 顶栏按钮区：固定两行、整体靠右——第 1 行是「允许手动测速」开关栏，第 2 行是操作栏（见 buildHeader）
+   flex: 1 0 auto：与标题区放得下时并排在右上角；放不下换行后占满整行，两行仍靠右（不依赖宽度档位） */
+.cf-opt .cf-actions { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 8px; align-items: flex-end; justify-content: flex-start; flex: 1 0 auto; min-width: 0; max-width: 100%; }
+.cf-opt .cf-actions-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; min-width: 0; max-width: 100%; }
+.cf-opt .cf-actions .cf-btn { flex: 0 0 auto; max-width: 100%; white-space: nowrap; }
+.cf-opt .cf-actions .cf-btn--primary { min-width: 0; }
+.cf-opt .cf-actions-sep { align-self: stretch; width: 1px; background: var(--cf-border); margin: 0 4px; flex: 0 0 auto; }
 .cf-opt .cf-hint-line { flex: 1 1 100%; text-align: right; font-size: 12px; color: var(--cf-muted); margin: 0; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+/* 操作栏里的紧凑按钮：统一 36px 高、单行短文案；触控热区由 ::after 扩到 ≥44px（不改变视觉尺寸） */
+.cf-opt .cf-actions .cf-btn { min-height: 36px; padding: 6px 12px; position: relative; }
+.cf-opt .cf-actions .cf-btn::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(44px, 100%); height: max(44px, 100%); transform: translate(-50%, -50%); }
+/* 操作栏里被「允许手动测速」锁定的按钮：不用半透明（浅底上淡到看不清），改为中性底 + 文字用次要色，仍一眼可辨为不可用；【出口自检】不受锁定影响，不在本规则内 */
+.cf-opt .cf-actions .cf-btn:disabled { opacity: 1; background-color: var(--cf-surface); border-color: var(--cf-border-strong) !important; color: var(--cf-muted); }
+/* 「强制全量」：中性底 + 柔和琥珀描边（取主题警告色的淡化混色），不用大红底色——红色只留给运行中的【停止测速】 */
+.cf-opt .cf-btn--caution { background-color: var(--cf-surface); border-color: var(--cf-warn-border) !important; color: var(--cf-warn-ink); }
+.cf-opt .cf-btn--caution:disabled { border-color: var(--cf-border) !important; }
+/* 「允许手动测速」滑块开关：颜色全部取自现有主题变量；轨道圆角 .5rem（8px，与主题小部件一致）、圆点 50%，不引入新配色 */
+.cf-opt .cf-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 6px 4px 4px; margin: 0; cursor: pointer; white-space: nowrap; max-width: 100%; min-width: 0; font-size: 14px; line-height: 1.4; color: var(--cf-text); }
+.cf-opt .cf-switch.is-busy { cursor: progress; }
+.cf-opt .cf-switch > input[type="checkbox"] { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; padding: 0; }
+.cf-opt .cf-switch-track { position: relative; flex: 0 0 auto; width: 34px; height: 18px; border-radius: .5rem; background: var(--cf-border-strong); border: 0; transition: background-color .15s ease; }
+.cf-opt .cf-switch-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--cf-surface); box-shadow: 0 1px 2px 0 rgba(0, 0, 0, .16); transition: transform .15s ease; }
+.cf-opt .cf-switch > input[type="checkbox"]:checked + .cf-switch-track { background: var(--cf-accent); }
+.cf-opt .cf-switch > input[type="checkbox"]:checked + .cf-switch-track::after { transform: translateX(16px); }
+.cf-opt .cf-switch > input[type="checkbox"]:focus-visible + .cf-switch-track { outline: 2px solid var(--cf-accent); outline-offset: 2px; }
+.cf-opt .cf-switch > input[type="checkbox"]:disabled ~ .cf-switch-track { opacity: .5; }
+.cf-opt .cf-switch-state { color: var(--cf-muted); font-size: 12.5px; }
 .cf-opt .cf-banner {
 	display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap;
 	border: 1px solid var(--cf-border); background: var(--cf-surface-2); color: var(--cf-text);
@@ -1244,6 +1295,7 @@ var STYLE_TEXT = `.cf-opt, .cf-opt *, .cf-opt *::before, .cf-opt *::after { box-
 .cf-opt .cf-check input[type="checkbox"] { width: 16px; height: 16px; margin: 3px 0 0; position: static; top: auto; right: auto; flex: 0 0 auto; accent-color: var(--cf-accent); cursor: pointer; }
 .cf-opt .cf-check-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; font-weight: 400; color: var(--cf-text); }
 .cf-opt .cf-check-desc { font-size: 12px; font-weight: 400; color: var(--cf-muted); line-height: 1.5; }
+.cf-opt .cf-field-hint.cf-manual-hint { margin: 2px 0 0; color: var(--cf-muted); }
 .cf-opt .cf-radio-group { display: flex; flex-wrap: wrap; gap: 8px; }
 .cf-opt .cf-radio { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--cf-input-border); border-radius: var(--cf-radius); background: var(--cf-input-bg); cursor: pointer; font-size: 14px; font-weight: 400; color: var(--cf-text); }
 .cf-opt .cf-radio input[type="radio"] { width: 16px; height: 16px; margin: 0; position: static; top: auto; right: auto; accent-color: var(--cf-accent); flex: 0 0 auto; cursor: pointer; }
@@ -1331,6 +1383,10 @@ var STYLE_TEXT = `.cf-opt, .cf-opt *, .cf-opt *::before, .cf-opt *::after { box-
 .cf-opt .cf-tip-v { font-family: var(--cf-mono); font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
 .cf-opt .cf-chart-empty { padding: 28px 16px; }
 .cf-opt .cf-history-card { margin-top: 16px; }
+/* 候选池下方紧凑趋势卡片：独立 .cf-card（不在带 contain: inline-size 的候选池卡片内），绘图复用 renderTrendChart(compact) */
+.cf-opt .cf-trend-card { min-width: 0; }
+.cf-opt .cf-trend-wrap { margin-top: 2px; }
+.cf-opt .cf-trend-empty { margin: 0; padding: 18px 4px; font-size: 12.5px; line-height: 1.5; color: var(--cf-muted); text-align: center; overflow-wrap: anywhere; }
 
 /* ---------- 日志 ---------- */
 .cf-opt .cf-log-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--cf-muted); align-items: center; }
@@ -1481,9 +1537,13 @@ var STYLE_TEXT = `.cf-opt, .cf-opt *, .cf-opt *::before, .cf-opt *::after { box-
 .cf-opt.cf-w-le736 input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
 .cf-opt.cf-w-le736 select,
 .cf-opt.cf-w-le736 textarea { min-height: 44px; }
-.cf-opt.cf-w-le736 .cf-actions { flex: 1 1 100%; justify-content: stretch; }
-.cf-opt.cf-w-le736 .cf-actions .cf-btn { flex: 1 1 calc(50% - 4px); }
-.cf-opt.cf-w-le736 .cf-actions .cf-btn--primary { flex-basis: 100%; }
+.cf-opt.cf-w-le656 .cf-actions { flex: 1 1 100%; align-items: stretch; }
+/* 手机端操作栏（内容宽 ≤656，含 390 / 360）：按钮区占满整行、【立即测速】独占一行、其余按钮两个一行；分隔线隐藏；开关栏靠左 */
+.cf-opt.cf-w-le656 .cf-actions-row { justify-content: stretch; }
+.cf-opt.cf-w-le656 .cf-actions .cf-btn { flex: 1 1 calc(50% - 4px); }
+.cf-opt.cf-w-le656 .cf-actions .cf-btn--primary { flex-basis: 100%; }
+.cf-opt.cf-w-le656 .cf-actions-sep { display: none; }
+.cf-opt.cf-w-le656 .cf-switch.cf-manual-toggle { flex: 1 1 auto; padding: 4px 2px; }
 .cf-opt.cf-w-le736 .cf-hint-line { text-align: left; }
 .cf-opt.cf-w-le736 .cf-card, .cf-opt.cf-w-le736 .cf-form-group, .cf-opt.cf-w-le736 .cf-progress-card, .cf-opt.cf-w-le736 .cf-kpi { padding: 14px; }
 .cf-opt.cf-w-le736 .cf-grid, .cf-opt.cf-w-le736 .cf-grid--3, .cf-opt.cf-w-le736 .cf-grid--4 { grid-template-columns: minmax(0, 1fr); }
@@ -1530,13 +1590,6 @@ var STYLE_TEXT = `.cf-opt, .cf-opt *, .cf-opt *::before, .cf-opt *::after { box-
  * 5. 状态归一化与历史排序
  * ------------------------------------------------------------------ */
 
-function sanitizeStatusUrl(v) {
-	var s = strVal(v);
-	if (s && s.charAt(0) === '/' && s.charAt(1) !== '/' && !/[\u0000-\u001f\s]/.test(s))
-		return s;
-	return '/cf-status.html';
-}
-
 function normalizeStatus(raw) {
 	var s = isObj(raw) ? raw : {};
 	var cfg = isObj(s.config) ? s.config : {};
@@ -1570,8 +1623,6 @@ function normalizeStatus(raw) {
 		write_hosts: asBool(s.write_hosts),
 		hosts_domain: strVal(s.hosts_domain),
 		hosts_entry_ip: strVal(s.hosts_entry_ip),
-		status_page_url: sanitizeStatusUrl(s.status_page_url),
-		status_page_ready: asBool(s.status_page_ready),
 		integration: {
 			present: isObj(s.integration),
 			engine: strVal(integ.engine),
@@ -1612,6 +1663,23 @@ function getRecentHistory(history, limit) {
 	}
 	var recentDesc = arr.slice(0, n);
 	return { display: recentDesc, chronological: recentDesc.slice().reverse() };
+}
+
+/*
+ * 候选池唯一口径：只剔除 ip 为空（或非对象）的条目，不按 ip 去重、不丢弃有效条目。
+ * 候选池标题「Top N 候选池」、副标题「共 N 个候选」、Tab 徽章「(N)」与表格行数一律由本函数结果得出，
+ * 保证四个数字永远出自同一份列表；序号按过滤后的位置连续编号。
+ */
+function candidateRows(status) {
+	var s = isObj(status) ? status : {};
+	var arr = Array.isArray(s.candidates) ? s.candidates : [];
+	var out = [];
+	for (var i = 0; i < arr.length; i++) {
+		var c = arr[i];
+		if (isObj(c) && strVal(c.ip))
+			out.push(c);
+	}
+	return out;
 }
 
 /* ------------------------------------------------------------------ *
@@ -1713,7 +1781,8 @@ function createApp(initial) {
 		logSeq: 0,
 		activeTab: 'candidates',
 		timers: new Set(),
-		busy: { start: false, startMode: '', stop: false, bypass: false, export: false, clearLog: false, logRefresh: false, save: false, cfstCheck: false, cfstUpgrade: false, tgTest: false, setActive: '', probe: {}, iplistSave: false, iplistUpdate: false },
+		busy: { start: false, startMode: '', stop: false, bypass: false, export: false, clearLog: false, logRefresh: false, save: false, cfstCheck: false, cfstUpgrade: false, tgTest: false, setActive: '', probe: {}, iplistSave: false, iplistUpdate: false, manual: false },
+		manual: { pending: null },
 		sawRunning: false,
 		awaitingRunStart: null,
 		fastPollTimer: null,
@@ -1748,6 +1817,7 @@ function createApp(initial) {
 			saving: false
 		},
 		chart: { metric: 'latency', lastWidth: 0, lastSig: '' },
+		trend: { metric: 'latency', lastWidth: 0 },
 		historySig: '',
 		candidatesSig: ''
 	};
@@ -1764,6 +1834,7 @@ function createApp(initial) {
 		candidates: {},
 		iplist: {},
 		history: {},
+		trend: {},
 		log: {},
 		toastStack: null
 	};
@@ -2016,15 +2087,31 @@ function createApp(initial) {
 		h.primaryBtn = el('button', { type: 'button', class: 'cf-btn cf-btn--primary', onclick: onPrimaryClick });
 		h.pingBtn = el('button', { type: 'button', class: 'cf-btn', onclick: function() { handleStartRun('ping_only'); } });
 		h.bypassBtn = el('button', { type: 'button', class: 'cf-btn', onclick: handleCheckBypass });
-		h.statusPageBtn = el('button', { type: 'button', class: 'cf-btn', onclick: handleOpenStatusPage });
-		h.forceBtn = el('button', { type: 'button', class: 'cf-btn cf-btn--danger', hidden: true, onclick: function() { handleStartRun('full'); } });
-		h.statusPageHint = el('p', { class: 'cf-hint-line', hidden: true, text: '状态页尚未生成，完成一次测速后可用' });
-		h.healthHint = el('p', { class: 'cf-hint-line', hidden: true, text: '若旧 IP 健康，将自动跳过全量测速' });
-		h.statusLine = el('p', { class: 'cf-status-line', 'aria-live': 'polite' });
+		h.forceBtn = el('button', { type: 'button', class: 'cf-btn cf-btn--caution', hidden: true, onclick: function() { handleStartRun('full'); } });
+		/* 「允许手动测速」总开关（顶栏）：与参数页开关同源，切换即持久化 */
+		h.manualInput = el('input', { type: 'checkbox', id: 'cf-h-manual_enabled' });
+		h.manualInput.addEventListener('change', handleManualToggle);
+		/* 滑块式开关：轨道 + 文案 + 一行短状态字（已锁定 / 已开启），不再用裸复选框、不再另起一行提示 */
+		h.manualState = el('span', { class: 'cf-switch-state' });
+		h.manualToggle = el('label', { class: 'cf-switch cf-manual-toggle', for: 'cf-h-manual_enabled' },
+			h.manualInput,
+			el('span', { class: 'cf-switch-track', 'aria-hidden': 'true' }),
+			el('span', { text: '允许手动测速' }),
+			h.manualState
+		);
 
+		h.statusLine = el('p', { class: 'cf-state-line', 'aria-live': 'polite' });
+		h.metaLine = el('p', { class: 'cf-meta-line', hidden: true });
+
+		/* 顶栏按钮区固定两行、靠右：第 1 行开关栏，第 2 行操作栏（测速三项 | 出口自检） */
+		h.switchRow = el('div', { class: 'cf-actions-row cf-actions-row--switch' }, h.manualToggle);
+		h.sep = el('span', { class: 'cf-actions-sep', 'aria-hidden': 'true' });
+		h.actionRow = el('div', { class: 'cf-actions-row cf-actions-row--actions' },
+			h.primaryBtn, h.pingBtn, h.forceBtn, h.sep, h.bypassBtn
+		);
+		/* 「若旧 IP 健康…」改为「立即测速」的 title 提示，不再在按钮下方单独占一行 */
 		var actions = el('div', { class: 'cf-actions' },
-			h.primaryBtn, h.pingBtn, h.bypassBtn, h.statusPageBtn, h.forceBtn,
-			h.statusPageHint, h.healthHint
+			h.switchRow, h.actionRow
 		);
 
 		h.statusErrorText = el('div', { class: 'cf-banner-text' });
@@ -2038,15 +2125,145 @@ function createApp(initial) {
 				el('div', { class: 'cf-title-row' },
 					el('div', { style: { minWidth: '0' } },
 						el('h1', { class: 'cf-title', text: 'Cloudflare 节点优选' }),
-						el('p', { class: 'cf-subtitle', text: '测速与状态看板（不改 Open-Box 分流）' })
+						el('p', { class: 'cf-subtitle', text: '测速与状态看板' })
 					)
 				),
 				h.statusLine,
+				h.metaLine,
 				h.pills
 			),
 			actions
 		);
 		return el('div', null, header, h.statusError);
+	}
+
+	/* ---------- 手动测速总开关（顶栏 + 参数与定时 Tab，同一状态） ---------- */
+
+	/* 已保存配置里的 manual_enabled：仅严格布尔 true 视为开启，缺失或其它类型一律按关闭 */
+	function manualEnabled() {
+		return !!(state.status && state.status.configRaw && state.status.configRaw.manual_enabled === true);
+	}
+
+	/* 两处开关的显示值：保存请求进行中先显示目标值，失败后回落到已保存值（回滚） */
+	function manualShown() {
+		if (state.busy.manual && state.manual.pending !== null)
+			return state.manual.pending === true;
+		return manualEnabled();
+	}
+
+	/* 同步顶栏与参数页两处开关的 checked / disabled，以及「已锁定」可见提示 */
+	function renderManualControls() {
+		var h = refs.header;
+		var f = refs.form;
+		var shown = manualShown();
+		var busy = state.busy.manual;
+		var running = !!(state.status && state.status.running);
+		var headerLocked = state.statusLoaded && !shown && !running;
+		if (h.manualInput) {
+			h.manualInput.checked = shown;
+			h.manualInput.disabled = busy || !state.statusLoaded;
+		}
+		if (h.manualToggle) {
+			h.manualToggle.classList.toggle('is-busy', busy);
+			h.manualToggle.setAttribute('aria-busy', busy ? 'true' : 'false');
+		}
+		/* 顶栏开关旁的短状态字：一行，不另起提示。运行中即使开关关闭也不锁按钮，但开关状态仍如实显示为「已锁定」 */
+		if (h.manualState)
+			setText(h.manualState, shown ? '已开启' : '已锁定');
+
+		if (f.manualInput) {
+			f.manualInput.checked = shown;
+			f.manualInput.disabled = busy || !state.form.loaded;
+		}
+		if (f.manualLabel) {
+			f.manualLabel.classList.toggle('is-busy', busy);
+			f.manualLabel.setAttribute('aria-busy', busy ? 'true' : 'false');
+		}
+		if (f.manualHint)
+			f.manualHint.hidden = !(state.form.loaded && !shown);
+	}
+
+	/*
+	 * 切换「允许手动测速」：只提交「已保存配置 + manual_enabled」，绝不带参数页未保存的脏值。
+	 * 请求体：callSaveConfig([config, null, false]) → saveConfig(config, tg_bot_token=null, clear_tg_token=false)。
+	 * 请求期间两处开关都不可操作；成功后更新 configRaw / 基线签名并刷新状态；失败则两处开关回滚并提示错误。
+	 */
+	function handleManualToggle(ev) {
+		var target = ev && ev.target;
+		var want = !!(target && target.checked);
+		if (state.destroyed || state.busy.manual || !state.statusLoaded || !state.status) {
+			renderManualControls();
+			return;
+		}
+		var prev = manualEnabled();
+		if (want === prev) {
+			renderManualControls();
+			return;
+		}
+		var raw = isObj(state.status.configRaw) ? state.status.configRaw : {};
+		var payload = {};
+		Object.keys(raw).forEach(function(k) { payload[k] = raw[k]; });
+		delete payload.tg_bot_token;
+		payload.manual_enabled = want;
+		state.busy.manual = true;
+		state.manual.pending = want;
+		renderHeader();
+		rpcCall(callSaveConfig, [payload, null, false]).then(function(res) {
+			if (state.destroyed)
+				return;
+			state.busy.manual = false;
+			state.manual.pending = null;
+			if (!res.ok) {
+				renderHeader();
+				toast('切换「允许手动测速」失败：' + res.error, 'danger');
+				return;
+			}
+			var saved = (res.data && isObj(res.data.config)) ? res.data.config : payload;
+			var nextCron = strVal(res.data && res.data.next_cron);
+			if (state.status) {
+				state.status.configRaw = saved;
+				if (nextCron)
+					state.status.next_cron = nextCron;
+				state.status.cron_enabled = asBool(saved.enabled);
+				state.status.write_hosts = asBool(saved.write_hosts);
+				state.status.hosts_domain = strVal(saved.hosts_domain);
+			}
+			if (state.form.loaded) {
+				if (!state.form.dirty)
+					fillForm(saved);
+				else
+					state.form.baselineSig = configSig(saved);
+			}
+			renderHeader();
+			renderKpis();
+			renderCandidates();
+			toast(want ? '已开启手动测速' : '已关闭手动测速，手动测速按钮已锁定', 'ok');
+			refreshStatus();
+		});
+	}
+
+	/* 元信息栏：原独立页面独有的 上次测速时间 / 耗时 / 测速核心，整合进单页页头（纯文本，不新增卡片） */
+	function renderMetaLine() {
+		var h = refs.header;
+		if (!h.metaLine)
+			return;
+		clearNode(h.metaLine);
+		var s = state.status;
+		if (!state.statusLoaded || !s) {
+			h.metaLine.hidden = true;
+			return;
+		}
+		var parts = [
+			'上次测速时间：' + (strVal(s.last_run_at) || '—'),
+			'耗时：' + formatDurationText(s.last_duration_sec),
+			'测速核心：' + formatCfstVersion(s.cfst_version)
+		];
+		parts.forEach(function(text, i) {
+			if (i > 0)
+				h.metaLine.appendChild(document.createTextNode(' '));
+			h.metaLine.appendChild(el('span', { class: 'cf-meta-item', text: text + (i < parts.length - 1 ? ' ·' : '') }));
+		});
+		h.metaLine.hidden = false;
 	}
 
 	function renderHeader() {
@@ -2101,6 +2318,7 @@ function createApp(initial) {
 		}
 		if (h.statusLine)
 			setText(h.statusLine, statusLine);
+		renderMetaLine();
 
 		/* 状态读取失败提示：有旧数据时提示刷新失败；无数据时提示无法读取 */
 		if (state.statusError) {
@@ -2115,8 +2333,11 @@ function createApp(initial) {
 		var ready = state.statusLoaded;
 		var busyStart = state.busy.start;
 		var busyStop = state.busy.stop;
+		/* 手动测速锁定：manual_enabled !== true 且未在运行 → 三个测速入口禁用；运行中【停止测速】始终可用 */
+		var locked = ready && !manualEnabled() && !running;
 
 		/* 主按钮：立即测速 / 停止测速 */
+		var healthFirstForTitle = !!(s && asBool(s.configRaw.health_check_first));
 		h.primaryBtn.className = 'cf-btn ' + (running ? 'cf-btn--danger' : 'cf-btn--primary');
 		if (busyStop) {
 			loadingButtonContent(h.primaryBtn, true, '停止中…');
@@ -2129,39 +2350,58 @@ function createApp(initial) {
 			h.primaryBtn.disabled = !ready;
 		} else {
 			loadingButtonContent(h.primaryBtn, false, '', 'play', '立即测速');
-			h.primaryBtn.disabled = !ready;
+			h.primaryBtn.disabled = !ready || locked;
+		}
+		if (locked && !busyStart && !busyStop) {
+			h.primaryBtn.title = MANUAL_LOCK_HINT;
+			h.primaryBtn.setAttribute('aria-label', '立即测速（' + MANUAL_LOCK_HINT + '）');
+		} else {
+			/* 开启「健康检查优先」时，把「旧 IP 健康将跳过全量测速」写进按钮提示 */
+			h.primaryBtn.title = healthFirstForTitle ? '若旧 IP 健康，将自动跳过全量测速' : '';
+			if (healthFirstForTitle)
+				h.primaryBtn.setAttribute('aria-label', '立即测速（若旧 IP 健康，将自动跳过全量测速）');
+			else
+				h.primaryBtn.removeAttribute('aria-label');
 		}
 
-		/* 纯延迟体检 */
-		h.pingBtn.disabled = !ready || running || busyStart || busyStop;
+		/* 纯延迟体检：「0 大流量秒测」移到 title 提示，不再贴着按钮文字 */
+		h.pingBtn.disabled = !ready || running || busyStart || busyStop || locked;
 		if (busyStart && state.busy.startMode === 'ping_only')
 			loadingButtonContent(h.pingBtn, true, '启动中…');
 		else
-			loadingButtonContent(h.pingBtn, false, '', 'bolt', '纯延迟体检', '0 大流量秒测');
+			loadingButtonContent(h.pingBtn, false, '', 'bolt', '纯延迟体检');
+		if (locked) {
+			h.pingBtn.title = MANUAL_LOCK_HINT;
+			h.pingBtn.setAttribute('aria-label', '纯延迟体检（' + MANUAL_LOCK_HINT + '）');
+		} else {
+			h.pingBtn.title = '只测延迟，0 大流量秒测';
+			h.pingBtn.setAttribute('aria-label', '纯延迟体检（0 大流量秒测）');
+		}
 
-		/* 出口直连自检 */
+		/* 出口直连自检（不受手动测速开关限制） */
 		h.bypassBtn.disabled = state.busy.bypass;
 		if (state.busy.bypass)
 			loadingButtonContent(h.bypassBtn, true, '自检中…');
 		else
-			loadingButtonContent(h.bypassBtn, false, '', 'shield', '出口直连自检');
+			loadingButtonContent(h.bypassBtn, false, '', 'shield', '出口自检');
 
-		/* 免登录状态页 */
-		var pageReady = !!(s && s.status_page_ready);
-		h.statusPageBtn.disabled = !ready || !pageReady;
-		h.statusPageBtn.title = pageReady ? '在新窗口打开免登录状态页' : '状态页尚未生成，完成一次测速后可用';
-		loadingButtonContent(h.statusPageBtn, false, '', 'external', '免登录状态页');
-		h.statusPageHint.hidden = !(ready && s && !pageReady);
-
-		/* 健康检查优先时的强制全量入口 */
-		var healthFirst = !!(s && asBool(s.configRaw.health_check_first));
+		/* 健康检查优先时的强制全量入口：中性底 + 柔和描边，不再用大红底色 */
+		var healthFirst = healthFirstForTitle;
 		h.forceBtn.hidden = !healthFirst;
-		h.healthHint.hidden = !healthFirst;
-		h.forceBtn.disabled = !ready || running || busyStart || busyStop;
+		h.forceBtn.disabled = !ready || running || busyStart || busyStop || locked;
 		if (busyStart && state.busy.startMode === 'full')
 			loadingButtonContent(h.forceBtn, true, '启动中…');
 		else
-			loadingButtonContent(h.forceBtn, false, '', 'refresh', '强制全量测速');
+			loadingButtonContent(h.forceBtn, false, '', 'refresh', '强制全量');
+		if (locked) {
+			h.forceBtn.title = MANUAL_LOCK_HINT;
+			h.forceBtn.setAttribute('aria-label', '强制全量测速（' + MANUAL_LOCK_HINT + '）');
+		} else {
+			h.forceBtn.removeAttribute('title');
+			h.forceBtn.removeAttribute('aria-label');
+		}
+
+		renderManualControls();
 	}
 
 	function onPrimaryClick() {
@@ -2170,20 +2410,6 @@ function createApp(initial) {
 			handleStopRun();
 		else
 			handleStartRun('normal');
-	}
-
-	function handleOpenStatusPage() {
-		var s = state.status;
-		if (!s || !s.status_page_ready) {
-			toast('状态页尚未生成，完成一次测速后可用', 'danger');
-			return;
-		}
-		var url = sanitizeStatusUrl(s.status_page_url);
-		try {
-			window.open(url, '_blank', 'noopener');
-		} catch (e) {
-			toast('无法打开状态页：' + errorText(e), 'danger');
-		}
 	}
 
 	/* ---------- 进度 / 最近结果 ---------- */
@@ -2382,10 +2608,17 @@ function createApp(initial) {
 	}
 
 	function emptyKpi(title, desc, showStart) {
+		/* 快捷【立即测速】与顶栏三按钮同一锁定规则：manual_enabled !== true 且未在运行 → 禁用并注明锁定原因 */
+		var locked = state.statusLoaded && !manualEnabled() && !(state.status && state.status.running);
 		return el('div', { class: 'cf-kpi-empty' },
 			el('div', { class: 'cf-kpi-empty-title', text: title }),
 			desc ? el('div', { class: 'cf-kpi-empty-desc', text: desc }) : null,
-			showStart ? el('button', { type: 'button', class: 'cf-btn cf-btn--sm cf-btn--primary', onclick: function() { handleStartRun('normal'); } }, svgIcon('play'), el('span', { text: '立即测速' })) : null
+			showStart ? el('button', {
+				type: 'button', class: 'cf-btn cf-btn--sm cf-btn--primary', disabled: locked,
+				title: locked ? MANUAL_LOCK_HINT : null,
+				'aria-label': locked ? ('立即测速（' + MANUAL_LOCK_HINT + '）') : null,
+				onclick: function() { handleStartRun('normal'); }
+			}, svgIcon('play'), el('span', { text: '立即测速' })) : null
 		);
 	}
 
@@ -2486,6 +2719,9 @@ function createApp(initial) {
 				? el('span', { class: 'cf-badge cf-badge--' + statusTone(s.last_status), text: statusLabel(s.last_status) })
 				: el('span', { class: 'cf-badge cf-badge--muted', text: '尚未测速' })
 		));
+		/* 第 4 张卡只保留这里独有的信息：上次测速结果（失败原因）、引擎引用与计数、定时、Hosts。
+		   「是否接入节点」已由本卡顶部徽章表示，「是否写入 /etc/hosts」已在页头状态行里，
+		   「上次测速时间」已在页头元信息行里——这三项不再在卡片里重复一遍，避免把整行卡片撑高。 */
 		var lines = el('div', { class: 'cf-kpi-lines' });
 		function addKv(k, v, valueClass) {
 			if (v === null || v === undefined || v === '')
@@ -2495,15 +2731,8 @@ function createApp(initial) {
 				el('span', { class: 'cf-kv-v' + (valueClass ? ' ' + valueClass : ''), text: v })
 			));
 		}
-		if (s.last_run_at)
-			addKv('上次测速', s.last_run_at + (s.last_status ? ' · ' + statusLabel(s.last_status) : ''));
 		if (s.last_status === 'failed' && s.last_error)
 			addKv('上次错误', s.last_error, 'cf-wrap-any');
-		var engineLine = '';
-		if (integ.engine)
-			engineLine = integ.engine + (integ.engine_version ? ' ' + integ.engine_version : '');
-		if (engineLine)
-			addKv('分流引擎', engineLine + (integ.in_use ? ' · 已引用优选 IP' : ' · 未引用优选 IP'));
 		var countParts = [];
 		if (integ.cf_proxy_ref_count !== null)
 			countParts.push('CF 代理引用 ' + fmtInt(integ.cf_proxy_ref_count) + ' 处');
@@ -2513,12 +2742,10 @@ function createApp(initial) {
 			addKv('引用计数', countParts.join(' · '));
 		addKv('定时', s.cron_enabled ? ('已开启' + (s.next_cron ? ' · 下次 ' + s.next_cron : '')) : '已关闭（仅手动测速）');
 		if (s.write_hosts) {
-			var hostLine = '写入 /etc/hosts：' + (s.hosts_domain || '未填域名');
+			var hostLine = s.hosts_domain || '未填域名';
 			if (s.hosts_entry_ip)
 				hostLine += ' → ' + s.hosts_entry_ip;
 			addKv('Hosts', hostLine, 'cf-wrap-any');
-		} else {
-			addKv('Hosts', '不写入 /etc/hosts（默认关闭）');
 		}
 		integBody.appendChild(lines);
 		if (s.last_status === 'no_result')
@@ -2844,7 +3071,8 @@ function createApp(initial) {
 		if (!c.tbody || !c.table || !c.empty)
 			return;
 		var s = state.status;
-		var list = s ? s.candidates : [];
+		/* 标题 / 副标题 / Tab 徽章 / 表格行数 四处数字的唯一来源 */
+		var list = s ? candidateRows(s) : [];
 		var activeIp = s ? s.active_ip : '';
 		var writeHosts = !!(s && s.write_hosts);
 		var inUse = !!(s && s.integration.in_use);
@@ -2862,6 +3090,7 @@ function createApp(initial) {
 		});
 		c.hint.hidden = hints.length === 0;
 
+		setText(c.title, list.length ? ('Top ' + list.length + ' 候选池') : '候选池');
 		setText(c.count, s ? ('共 ' + list.length + ' 个候选' + (activeIp ? ' · 当前最优 ' + activeIp : '')) : '');
 
 		/* 导出 CSV 按钮：加载态与禁用态 */
@@ -2898,17 +3127,22 @@ function createApp(initial) {
 			clearNode(c.empty);
 			c.empty.appendChild(el('div', { class: 'cf-empty-title', text: '暂无候选结果' }));
 			c.empty.appendChild(el('div', { class: 'cf-empty-desc', text: '完成一次测速后，这里会列出延迟低、速度好的优选 IP。' }));
-			c.empty.appendChild(el('button', { type: 'button', class: 'cf-btn cf-btn--primary cf-btn--sm', onclick: function() { handleStartRun('normal'); } }, svgIcon('play'), el('span', { text: '立即测速' })));
+			var emptyLocked = state.statusLoaded && !manualEnabled() && !s.running;
+			c.empty.appendChild(el('button', {
+				type: 'button', class: 'cf-btn cf-btn--primary cf-btn--sm', disabled: emptyLocked,
+				title: emptyLocked ? MANUAL_LOCK_HINT : null,
+				'aria-label': emptyLocked ? ('立即测速（' + MANUAL_LOCK_HINT + '）') : null,
+				onclick: function() { handleStartRun('normal'); }
+			}, svgIcon('play'), el('span', { text: '立即测速' })));
 			syncTableScroll(c);
 			return;
 		}
 		c.empty.hidden = true;
 		setTableVisible(c, true);
 
+		/* list 已由 candidateRows 过滤掉空 ip 条目：idx 连续，不再出现断号 */
 		list.forEach(function(cand, idx) {
 			var ip = strVal(cand.ip);
-			if (!ip)
-				return;
 			var colo = strVal(cand.colo);
 			var received = fmtInt(cand.received);
 			var sent = fmtInt(cand.sent);
@@ -3040,6 +3274,12 @@ function createApp(initial) {
 		}
 		if (state.status && state.status.running) {
 			toast('测速正在进行中', 'info');
+			return;
+		}
+		/* 入口兜底：手动测速已锁定时不发 startRun（按钮虽已禁用，仍防脚本/键盘等路径） */
+		if (!manualEnabled()) {
+			toast('手动测速已锁定：请先开启「允许手动测速」', 'danger');
+			renderHeader();
 			return;
 		}
 		clearRecentResult();
@@ -3546,6 +3786,27 @@ function createApp(initial) {
 		var fieldset = el('fieldset', { class: 'cf-form-fs', disabled: true, 'aria-busy': 'true' });
 		refs.form.fieldset = fieldset;
 
+		/* 分组 0：手动测速总开关（与顶栏同一开关、同一状态；data-no-dirty 避免进入表单脏值判定，切换即保存） */
+		refs.form.manualInput = el('input', { type: 'checkbox', id: 'cf-f-manual_enabled', name: 'manual_enabled', 'data-no-dirty': '1' });
+		refs.form.manualInput.addEventListener('change', handleManualToggle);
+		refs.form.manualHint = el('p', { class: 'cf-field-hint cf-manual-hint', hidden: true, text: MANUAL_LOCK_HINT });
+		refs.form.manualLabel = el('label', { class: 'cf-check', for: 'cf-f-manual_enabled' },
+			refs.form.manualInput,
+			el('span', { class: 'cf-check-text' },
+				el('span', { text: '允许手动测速' }),
+				el('span', { class: 'cf-check-desc', text: '关闭时顶栏的【立即测速】【纯延迟体检】【强制全量】与快捷【立即测速】按钮锁定；定时测速、复测、出口自检、检查更新与复制/导出不受影响。切换后立即保存，不改变下方尚未保存的表单改动。' })
+			)
+		);
+		var manualGroup = el('div', { class: 'cf-form-group' },
+			el('div', { class: 'cf-group-head' },
+				el('h3', { class: 'cf-group-title' }, el('span', { text: '手动测速' })),
+				el('p', { class: 'cf-group-desc', text: '总开关，与顶栏开关同源；任一处切换另一处立即同步。' })
+			),
+			refs.form.manualLabel,
+			refs.form.manualHint
+		);
+		fieldset.appendChild(manualGroup);
+
 		/* 预设快捷按钮 */
 		var presetGrid = el('div', { class: 'cf-preset-grid', role: 'group', 'aria-label': '预设场景' });
 		refs.form.presetBtns = {};
@@ -3669,7 +3930,7 @@ function createApp(initial) {
 			),
 			el('div', { class: 'cf-grid' }, enabledWrap, cronField),
 			makeCheck('write_hosts', '写入 /etc/hosts（默认关闭）', '开启后，把下方域名指向当前最优 IP；不会改动 Open-Box 分流。'),
-			el('div', { class: 'cf-grid', style: { marginTop: '4px' } }, hostsField, makeNumberField('history_limit', '后台与状态页保留的历史记录条数（1–200）。'))
+			el('div', { class: 'cf-grid', style: { marginTop: '4px' } }, hostsField, makeNumberField('history_limit', '后台保留的历史记录条数（1–200）。'))
 		);
 		fieldset.appendChild(group4);
 
@@ -4287,6 +4548,7 @@ function createApp(initial) {
 		updateDirtyUi();
 		updateFormNotice();
 		updateSaveButton();
+		renderManualControls();
 	}
 
 	function handleResetForm() {
@@ -4951,21 +5213,26 @@ function createApp(initial) {
 		refs.history.legend.appendChild(el('span', { class: 'cf-legend-item', text: '纵轴：整数刻度 · 横轴：测速时间' }));
 	}
 
-	function renderHistoryChart() {
-		var box = refs.history.chartBox;
-		var wrap = refs.history.chartWrap;
-		var emptyBox = refs.history.chartEmpty;
-		if (!box || !wrap || !emptyBox)
+	function syncTrendMetricUi() {
+		if (!refs.trend.metricBtns)
 			return;
-		syncChartMetricUi();
-		var rectW = Math.round(box.clientWidth || 0);
-		var visible = rectW > 0;
-		var W = visible ? Math.max(280, rectW) : 720;
-		state.chart.lastWidth = visible ? rectW : 0;
-		var H = W < 480 ? 252 : 284;
-		var metric = state.chart.metric;
-		var rec = getRecentHistory(state.status ? state.status.history : [], 20);
-		var entries = rec.chronological;
+		var metric = state.trend.metric;
+		Object.keys(refs.trend.metricBtns).forEach(function(k) {
+			refs.trend.metricBtns[k].setAttribute('aria-pressed', k === metric ? 'true' : 'false');
+		});
+	}
+
+	/*
+	 * 可复用趋势绘图：历史记录 Tab 完整图（compact=false）与候选池下方紧凑图（compact=true）共用同一套绘图 / 悬停 / 点按逻辑。
+	 * 只负责把 SVG 与 tooltip 画进 opts.wrap；没有任何有效数据点时返回 null（由调用方决定空态文案）。
+	 */
+	function renderTrendChart(opts) {
+		var wrap = opts.wrap;
+		var metric = opts.metric;
+		var W = opts.W;
+		var H = opts.H;
+		var entries = opts.entries || [];
+		var compact = !!opts.compact;
 		var points = [];
 		var maxV = 0;
 		entries.forEach(function(e, i) {
@@ -4976,24 +5243,16 @@ function createApp(initial) {
 					maxV = v;
 			}
 		});
-
 		clearNode(wrap);
-		refs.history.tooltip = null;
-		if (!points.length) {
-			wrap.hidden = true;
-			emptyBox.hidden = false;
-			clearNode(emptyBox);
-			emptyBox.appendChild(el('div', { class: 'cf-empty-title', text: metric === 'speed' ? '暂无下载速度趋势数据' : '暂无延迟趋势数据' }));
-			emptyBox.appendChild(el('div', { class: 'cf-empty-desc', text: entries.length ? '当前历史记录中没有该指标的有效数据（纯延迟体检没有 MB/s 数据）。' : '完成一次测速后，这里会绘制近期趋势。' }));
-			return;
-		}
-		wrap.hidden = false;
-		emptyBox.hidden = true;
+		if (!points.length)
+			return null;
 
-		var pad = { l: W < 400 ? 42 : 50, r: 16, t: 36, b: 38 };
+		var pad = compact
+			? { l: W < 400 ? 36 : 44, r: 14, t: 26, b: 26 }
+			: { l: W < 400 ? 42 : 50, r: 16, t: 36, b: 38 };
 		var plotW = W - pad.l - pad.r;
 		var plotH = H - pad.t - pad.b;
-		var tickInfo = niceTicks(maxV, 4);
+		var tickInfo = niceTicks(maxV, compact ? 3 : 4);
 		var top = tickInfo.top;
 		var ticks = tickInfo.ticks;
 		var n = entries.length;
@@ -5020,7 +5279,7 @@ function createApp(initial) {
 			svg.appendChild(svgEl('text', { class: 'cf-chart-axis-text', x: pad.l - 8, y: (y + 4).toFixed(2), 'text-anchor': 'end', text: String(t) }));
 		});
 		/* 纵轴单位标注 */
-		svg.appendChild(svgEl('text', { class: 'cf-chart-unit-text', x: pad.l, y: '18', text: metric === 'speed' ? '下载速度 (MB/s)' : '延迟 (ms)' }));
+		svg.appendChild(svgEl('text', { class: 'cf-chart-unit-text', x: pad.l, y: compact ? '14' : '18', text: metric === 'speed' ? '下载速度 (MB/s)' : '延迟 (ms)' }));
 
 		/* 横轴时间标签 */
 		var labelIdx = [];
@@ -5044,7 +5303,7 @@ function createApp(initial) {
 				anchor = 'end';
 				x = Math.min(W - pad.r, x);
 			}
-			svg.appendChild(svgEl('text', { class: 'cf-chart-axis-text', x: x.toFixed(2), y: H - 12, 'text-anchor': anchor, text: timeShort(entries[idx].at, W < 520) || ('#' + (idx + 1)) }));
+			svg.appendChild(svgEl('text', { class: 'cf-chart-axis-text', x: x.toFixed(2), y: compact ? H - 9 : H - 12, 'text-anchor': anchor, text: timeShort(entries[idx].at, W < 520) || ('#' + (idx + 1)) }));
 		});
 
 		/* 折线（缺失值断开）与面积 */
@@ -5084,7 +5343,6 @@ function createApp(initial) {
 		var tip = el('div', { class: 'cf-chart-tip', hidden: true, role: 'status' });
 		wrap.appendChild(svg);
 		wrap.appendChild(tip);
-		refs.history.tooltip = tip;
 
 		function hideTip() {
 			guide.setAttribute('visibility', 'hidden');
@@ -5155,6 +5413,106 @@ function createApp(initial) {
 				hideTip();
 		});
 		svg.addEventListener('pointercancel', hideTip);
+		return { tip: tip, points: points };
+	}
+
+	/* 历史记录 Tab 完整趋势图：高度 252/284、标题+描述空态、图例与说明保持不变；绘图复用 renderTrendChart */
+	function renderHistoryChart() {
+		var box = refs.history.chartBox;
+		var wrap = refs.history.chartWrap;
+		var emptyBox = refs.history.chartEmpty;
+		if (!box || !wrap || !emptyBox)
+			return;
+		syncChartMetricUi();
+		var rectW = Math.round(box.clientWidth || 0);
+		var visible = rectW > 0;
+		var W = visible ? Math.max(280, rectW) : 720;
+		state.chart.lastWidth = visible ? rectW : 0;
+		var H = W < 480 ? 252 : 284;
+		var metric = state.chart.metric;
+		var rec = getRecentHistory(state.status ? state.status.history : [], 20);
+		var entries = rec.chronological;
+
+		refs.history.tooltip = null;
+		var drawn = renderTrendChart({ wrap: wrap, metric: metric, W: W, H: H, entries: entries, compact: false });
+		if (!drawn) {
+			wrap.hidden = true;
+			emptyBox.hidden = false;
+			clearNode(emptyBox);
+			emptyBox.appendChild(el('div', { class: 'cf-empty-title', text: metric === 'speed' ? '暂无下载速度趋势数据' : '暂无延迟趋势数据' }));
+			emptyBox.appendChild(el('div', { class: 'cf-empty-desc', text: entries.length ? '当前历史记录中没有该指标的有效数据（纯延迟体检没有 MB/s 数据）。' : '完成一次测速后，这里会绘制近期趋势。' }));
+			return;
+		}
+		wrap.hidden = false;
+		emptyBox.hidden = true;
+		refs.history.tooltip = drawn.tip;
+	}
+
+	/* 候选池下方紧凑版「近期趋势」：高度固定 170px（160–180 区间），少于 2 条历史显示一行克制空态；指标状态独立于历史 Tab，两图互不干扰 */
+	function renderTrendChartCompact() {
+		var box = refs.trend.chartBox;
+		var wrap = refs.trend.wrap;
+		var empty = refs.trend.empty;
+		if (!box || !wrap || !empty)
+			return;
+		syncTrendMetricUi();
+		var rectW = Math.round(box.clientWidth || 0);
+		var visible = rectW > 0;
+		var W = visible ? Math.max(260, rectW) : 720;
+		state.trend.lastWidth = visible ? rectW : 0;
+		var H = 170;
+		var metric = state.trend.metric;
+		var rec = getRecentHistory(state.status ? state.status.history : [], 20);
+		var entries = rec.chronological;
+		var drawn = entries.length >= 2
+			? renderTrendChart({ wrap: wrap, metric: metric, W: W, H: H, entries: entries, compact: true })
+			: null;
+		if (!drawn) {
+			clearNode(wrap);
+			wrap.hidden = true;
+			empty.hidden = false;
+			var msg;
+			if (entries.length < 2)
+				msg = '历史记录不足 2 条，完成至少 2 次测速后显示近期趋势。';
+			else
+				msg = metric === 'speed' ? '近期记录中没有下载速度数据（纯延迟体检没有 MB/s 数据）。' : '近期记录中没有延迟数据。';
+			setText(empty, msg);
+			return;
+		}
+		wrap.hidden = false;
+		empty.hidden = true;
+		setText(empty, '');
+	}
+
+	/* 紧凑趋势卡片：独立 .cf-card，放在候选池卡片下方（不在带 contain: inline-size 的 .cf-candidates-card 内） */
+	function buildTrendCard() {
+		refs.trend.metricBtns = {};
+		var toggle = el('div', { class: 'cf-chart-toggle', role: 'group', 'aria-label': '紧凑趋势指标切换' });
+		[{ key: 'latency', label: '延迟 (ms)' }, { key: 'speed', label: '速度 (MB/s)' }].forEach(function(def) {
+			var b = el('button', {
+				type: 'button', class: 'cf-chip', 'aria-pressed': def.key === state.trend.metric ? 'true' : 'false', text: def.label,
+				onclick: function() {
+					state.trend.metric = def.key;
+					renderTrendChartCompact();
+				}
+			});
+			refs.trend.metricBtns[def.key] = b;
+			toggle.appendChild(b);
+		});
+		refs.trend.wrap = el('div', { class: 'cf-chart-wrap cf-trend-wrap' });
+		refs.trend.empty = el('p', { class: 'cf-trend-empty', hidden: true });
+		refs.trend.chartBox = el('div', { class: 'cf-chart-box cf-trend-box' }, refs.trend.wrap, refs.trend.empty);
+		refs.trend.card = el('div', { class: 'cf-card cf-trend-card' },
+			el('div', { class: 'cf-card-head', style: { marginBottom: '4px' } },
+				el('div', null,
+					el('h3', { class: 'cf-card-title' }, el('span', { text: '近期趋势' })),
+					el('p', { class: 'cf-card-sub', text: '最近 20 次测速的延迟 / 速度走势；悬停或点按查看当次数值，完整图表与明细见「历史记录」。' })
+				),
+				toggle
+			),
+			refs.trend.chartBox
+		);
+		return refs.trend.card;
 	}
 
 	/* 最优 IP 展示：IPv6 按冒号分段（段内不断行、段间允许换行，折行时每段完整可读）；IPv4 整体不断行；非 IP 异常文本允许任意换行避免撑破 */
@@ -5187,6 +5545,7 @@ function createApp(initial) {
 		var rec = getRecentHistory(s ? s.history : [], 20);
 		var rows = rec.display;
 		renderHistoryChart();
+		renderTrendChartCompact();
 		clearNode(refs.history.tableBody);
 		if (!rows.length) {
 			setTableVisible(refs.history, false);
@@ -5455,6 +5814,7 @@ function createApp(initial) {
 	/* ---------- 候选池面板外壳 / Tab 栏 ---------- */
 
 	function buildCandidatesPanel() {
+		refs.candidates.title = el('span', { text: 'Top 候选池' });
 		refs.candidates.count = el('p', { class: 'cf-card-sub', style: { margin: '3px 0 0' } });
 		refs.candidates.exportBtn = el('button', { type: 'button', class: 'cf-btn cf-btn--sm', onclick: handleExportCsv });
 		refs.candidates.hint = el('div', { class: 'cf-candidates-hint', hidden: true, style: { marginBottom: '10px' } });
@@ -5475,10 +5835,10 @@ function createApp(initial) {
 		);
 		refs.candidates.scrollHint = el('div', { class: 'cf-scroll-hint', hidden: true, text: '左右滑动查看更多' });
 		bindTableScroll(refs.candidates);
-		return el('div', { class: 'cf-card cf-candidates-card' },
+		refs.candidates.card = el('div', { class: 'cf-card cf-candidates-card' },
 			el('div', { class: 'cf-card-head' },
 				el('div', null,
-					el('h3', { class: 'cf-card-title' }, el('span', { text: 'Top 候选池' })),
+					el('h3', { class: 'cf-card-title' }, refs.candidates.title),
 					refs.candidates.count
 				),
 				el('div', { class: 'cf-toolbar-right' }, refs.candidates.exportBtn)
@@ -5488,6 +5848,8 @@ function createApp(initial) {
 			refs.candidates.scrollHint,
 			refs.candidates.empty
 		);
+		/* 候选池卡片下方新增独立卡片「近期趋势」（紧凑版）：不塞进带 contain: inline-size 的候选池卡片，保持 D2 尺寸隔离 */
+		return el('div', { class: 'cf-candidates-panel' }, refs.candidates.card, buildTrendCard());
 	}
 
 	var TAB_DEFS = [
@@ -5570,6 +5932,8 @@ function createApp(initial) {
 			renderIplistEditor();
 		} else if (key === 'history') {
 			renderHistoryChart();
+		} else if (key === 'candidates') {
+			renderTrendChartCompact();
 		}
 		applyRootWidthClasses();
 		updateTableScrollHints();
@@ -5583,7 +5947,7 @@ function createApp(initial) {
 			return;
 		var s = state.status;
 		if (refs.tabs.counts.candidates)
-			setText(refs.tabs.counts.candidates, '(' + (s ? String(s.candidates.length) : '0') + ')');
+			setText(refs.tabs.counts.candidates, '(' + (s ? String(candidateRows(s).length) : '0') + ')');
 		if (refs.tabs.counts.history)
 			setText(refs.tabs.counts.history, '(' + (s ? String(getRecentHistory(s.history, 20).display.length) : '0') + ')');
 	}
@@ -5729,11 +6093,15 @@ function createApp(initial) {
 		syncThemeMode();
 		applyRootWidthClasses();
 		updateTableScrollHints();
-		if (state.activeTab !== 'history')
-			return;
-		var w = Math.round(refs.history.chartBox ? (refs.history.chartBox.clientWidth || 0) : 0);
-		if (w > 0 && w !== state.chart.lastWidth)
-			renderHistoryChart();
+		if (state.activeTab === 'history') {
+			var w = Math.round(refs.history.chartBox ? (refs.history.chartBox.clientWidth || 0) : 0);
+			if (w > 0 && w !== state.chart.lastWidth)
+				renderHistoryChart();
+		} else if (state.activeTab === 'candidates') {
+			var tw = Math.round(refs.trend.chartBox ? (refs.trend.chartBox.clientWidth || 0) : 0);
+			if (tw > 0 && tw !== state.trend.lastWidth)
+				renderTrendChartCompact();
+		}
 	}
 
 	function onBeforeUnload(ev) {
@@ -5822,14 +6190,24 @@ function createApp(initial) {
 					return;
 				applyRootWidthClasses();
 				updateTableScrollHints();
-				if (state.activeTab !== 'history' || !refs.history.chartBox)
-					return;
-				var w = Math.round(refs.history.chartBox.clientWidth || 0);
-				if (w > 0 && w !== state.chart.lastWidth)
-					renderHistoryChart();
+				if (state.activeTab === 'history') {
+					if (!refs.history.chartBox)
+						return;
+					var w = Math.round(refs.history.chartBox.clientWidth || 0);
+					if (w > 0 && w !== state.chart.lastWidth)
+						renderHistoryChart();
+				} else if (state.activeTab === 'candidates') {
+					if (!refs.trend.chartBox)
+						return;
+					var tw = Math.round(refs.trend.chartBox.clientWidth || 0);
+					if (tw > 0 && tw !== state.trend.lastWidth)
+						renderTrendChartCompact();
+				}
 			});
 			if (refs.history.chartBox)
 				resizeObserver.observe(refs.history.chartBox);
+			if (refs.trend.chartBox)
+				resizeObserver.observe(refs.trend.chartBox);
 			if (refs.root)
 				resizeObserver.observe(refs.root);
 		}

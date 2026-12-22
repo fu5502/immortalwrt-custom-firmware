@@ -390,7 +390,6 @@ verify_firmware_contents() {
     usr/share/rpcd/acl.d/luci-app-cf_optimize.json
     www/luci-static/resources/view/services/cf_optimize.js
     root/cf_optimize/cf-autoupdate.sh
-    root/cf_optimize/cf-status.tpl.html
     opt/open-box/meta.json
     etc/init.d/openbox-panel
     usr/share/luci/menu.d/luci-app-openbox.json

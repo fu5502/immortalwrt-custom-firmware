@@ -2,7 +2,7 @@
 # CF 节点优选：测速主脚本（加固版）
 #
 # 作用：在独立网络命名空间里直连运行 CloudflareST，测速结束后调用 render_status.uc
-#       生成 state.json、history.json 和 /www/cf-status.html。
+#       生成 state.json、history.json。
 #
 # 安全红线：
 #   1. 绝不写入 argotunnel.com（域名校验与写入前各拒绝一次）。
@@ -30,7 +30,6 @@ LOG="/var/log/cf-optimize.log"
 LOG_MAX=262144
 LOG_KEEP=131072
 SECRET_FILE="/etc/cf_optimize.secret"
-STATUS_HTML="/www/cf-status.html"
 RESULT="${WORKDIR}/result.csv"
 
 # 直连通道：独立的网络命名空间（虚拟网线接入局域网网桥），不经过 Open-Box 的透明代理。
@@ -362,7 +361,7 @@ log INFO "开始测速 (触发: $TRIGGER, 模式: $MODE)"
 
 [ -x "$CFST" ] || { log ERROR "缺少测速程序 $CFST"; notify failed "【CF 节点优选】状态：失败（缺少测速程序）"; finish failed "缺少测速程序 CloudflareST" failed; }
 
-# 记录测速程序版本，供状态页显示。-h 只打印用法和版本号，不联网；不能用 -v（会联网检查更新）
+# 记录测速程序版本，供 LuCI 页面显示。-h 只打印用法和版本号，不联网；不能用 -v（会联网检查更新）
 cfst_cache_version() {
 	[ -s "${WORKDIR}/cfst.version" ] && return 0
 	v="$(timeout 5 "$CFST" -h 2>/dev/null | grep -o -m 1 -E 'v[0-9]+\.[0-9]+\.[0-9]+')"

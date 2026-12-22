@@ -30,7 +30,6 @@ const STOP_FLAG = '/tmp/cf-optimize.stop';
 const CRONTAB = '/etc/crontabs/root';
 const CRON_TAG = '# CF-OPTIMIZE-CRON';
 const SECRET_FILE = '/etc/cf_optimize.secret';
-const STATUS_HTML = '/www/cf-status.html';
 const LATEST_CACHE = `/tmp/cf-optimize-latest.txt`;
 const CFG = 'cf_optimize';
 
@@ -61,7 +60,7 @@ const NUM_FIELDS = {
 	debounce_latency_ms:{ def: 20,  lo: 0,     hi: 5000 }
 };
 
-const FLAG_FIELDS = [ 'enabled', 'write_hosts', 'disable_download', 'debounce_enabled', 'health_check_first', 'tg_enabled' ];
+const FLAG_FIELDS = [ 'enabled', 'write_hosts', 'disable_download', 'debounce_enabled', 'health_check_first', 'tg_enabled', 'manual_enabled' ];
 
 const ENUM_FIELDS = {
 	ip_version:     [ '4', '6' ],
@@ -273,9 +272,9 @@ function wait_lock_gone(seconds) {
 	return trim(run(`i=0; while [ $i -lt ${int(seconds)} ]; do [ -e ${LOCK} ] || { echo gone; break; }; sleep 1; i=$((i + 1)); done`) ?? '', ' \t\r\n') == 'gone';
 }
 
-// ---------- 渲染 ----------
+// ---------- 状态生成 ----------
 function render() {
-	// 重新生成 state.json 与状态页；失败不影响接口返回
+	// 重新生成 state.json；失败不影响接口返回
 	run(`ucode ${shellquote(RENDER)} >/dev/null 2>&1`);
 }
 
@@ -397,8 +396,6 @@ function get_status() {
 		write_hosts: cfg_flag(c, 'write_hosts'),
 		hosts_domain: cfg(c, 'hosts_domain', 'cf-proxy.local'),
 		hosts_entry_ip: s.hosts_entry_ip ?? '',
-		status_page_url: '/cf-status.html',
-		status_page_ready: access(STATUS_HTML) ? true : false,
 		integration: s.integration ?? { engine: 'none', engine_version: '', use_system_hosts: null, cf_proxy_ref_count: 0, active_ip_ref_count: 0, in_use: false, note: '' },
 		candidates: cands,
 		history: hist,
@@ -703,6 +700,7 @@ function send_test_telegram(request) {
 
 // ---------- 写入类接口 ----------
 function start_run(request) {
+	if (!cfg_flag(cursor(), 'manual_enabled')) return { ok: false, running: false, error: '手动测速开关未开启，请先打开「允许手动测速」开关' };
 	if (is_running()) return { ok: false, running: true, error: '已有测速任务在运行' };
 	const mode = request.args?.mode ?? 'normal';
 	if (!(mode in [ 'normal', 'ping_only', 'full' ])) return { ok: false, error: 'mode 只能是 normal、ping_only 或 full' };
@@ -824,6 +822,14 @@ function save_config(request) {
 		const n = num(input[k]);
 		if (n == null || n < r.lo || n > r.hi) return { ok: false, error: `${k} 必须在 ${r.lo} 到 ${r.hi} 之间` };
 		values[k] = n;
+	}
+	// 手动测速开关：前端可能传 bool / 0/1 / '0'/'1'/'true'/'false'，先统一归一化为 bool
+	if ('manual_enabled' in input) {
+		const v = input.manual_enabled;
+		if (type(v) == 'bool') { input.manual_enabled = v; }
+		else if (type(v) == 'int' && (v == 0 || v == 1)) { input.manual_enabled = (v == 1); }
+		else if (type(v) == 'string' && (v == '0' || v == '1' || v == 'true' || v == 'false')) { input.manual_enabled = (v == '1' || v == 'true'); }
+		else return { ok: false, error: 'manual_enabled 必须是 0/1/true/false' };
 	}
 	for (let k in FLAG_FIELDS) {
 		if (!(k in input)) continue;
