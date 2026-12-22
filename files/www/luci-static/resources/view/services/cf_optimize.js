@@ -746,15 +746,17 @@ var STYLE_TEXT = `.cf-opt, .cf-opt *, .cf-opt *::before, .cf-opt *::after { box-
 	--cf-radius: 4px;
 
 	position: relative;
-	/* 根容器：显式 width:100% + max-width + min-width:0，在按内容定宽的 flex 居中父容器（真实 Argon 主题）里也等于父容器可用宽度；
-	   宽屏下仍以 1240px 为上限居中。这里刻意不加 container-type / contain: inline-size——根节点做尺寸隔离会被按内容定宽的父容器压到只剩内边距；
+	/* 根容器：全宽铺满（与 Argon 顶部标题栏及其他「服务」插件左右齐平），不设 max-width 上限、不居中；
+	   显式 width:100% + min-width:0，在按内容定宽的 flex 居中父容器（真实 Argon 主题）里也等于父容器可用宽度。
+	   这里刻意不加 container-type / contain: inline-size——根节点做尺寸隔离会被按内容定宽的父容器压到只剩内边距；
 	   布局断点改由 JS 测量本节点内容宽度并切换 cf-w-* 类名（见样式末尾响应式区）。 */
 	width: 100%;
-	max-width: 100%;
-	max-width: min(1240px, 100%);
+	max-width: none;
 	min-width: 0;
-	margin: 0 auto;
-	padding: 20px;
+	box-sizing: border-box;
+	margin: 0;
+	/* 左右不留内边距：卡片左右边缘与 Argon 顶部蓝色标题栏、其他「服务」插件齐平；上下各留 20px */
+	padding: 20px 0;
 	background: var(--cf-bg);
 	color: var(--cf-text);
 	font-family: inherit;
@@ -1012,10 +1014,33 @@ var STYLE_TEXT = `.cf-opt, .cf-opt *, .cf-opt *::before, .cf-opt *::after { box-
 .cf-opt .cf-pill--running .cf-dot { animation: cf-pulse 1.2s ease-in-out infinite; }
 @keyframes cf-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 
-.cf-opt .cf-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; flex: 1 1 360px; min-width: 0; max-width: 100%; }
-.cf-opt .cf-actions .cf-btn { flex: 0 1 auto; max-width: 100%; }
-.cf-opt .cf-actions .cf-btn--primary { min-width: 112px; }
+/* 顶栏按钮区：固定两行、整体靠右——第 1 行是「允许手动测速」开关栏，第 2 行是操作栏（见 buildHeader）
+   flex: 1 0 auto：与标题区放得下时并排在右上角；放不下换行后占满整行，两行仍靠右（不依赖宽度档位） */
+.cf-opt .cf-actions { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 8px; align-items: flex-end; justify-content: flex-start; flex: 1 0 auto; min-width: 0; max-width: 100%; }
+.cf-opt .cf-actions-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; min-width: 0; max-width: 100%; }
+.cf-opt .cf-actions .cf-btn { flex: 0 0 auto; max-width: 100%; white-space: nowrap; }
+.cf-opt .cf-actions .cf-btn--primary { min-width: 0; }
+.cf-opt .cf-actions-sep { align-self: stretch; width: 1px; background: var(--cf-border); margin: 0 4px; flex: 0 0 auto; }
 .cf-opt .cf-hint-line { flex: 1 1 100%; text-align: right; font-size: 12px; color: var(--cf-muted); margin: 0; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+/* 操作栏里的紧凑按钮：统一 36px 高、单行短文案；触控热区由 ::after 扩到 ≥44px（不改变视觉尺寸） */
+.cf-opt .cf-actions .cf-btn { min-height: 36px; padding: 6px 12px; position: relative; }
+.cf-opt .cf-actions .cf-btn::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(44px, 100%); height: max(44px, 100%); transform: translate(-50%, -50%); }
+/* 操作栏里被「允许手动测速」锁定的按钮：不用半透明（浅底上淡到看不清），改为中性底 + 文字用次要色，仍一眼可辨为不可用；【出口自检】不受锁定影响，不在本规则内 */
+.cf-opt .cf-actions .cf-btn:disabled { opacity: 1; background-color: var(--cf-surface); border-color: var(--cf-border-strong) !important; color: var(--cf-muted); }
+/* 「强制全量」：中性底 + 柔和琥珀描边（取主题警告色的淡化混色），不用大红底色——红色只留给运行中的【停止测速】 */
+.cf-opt .cf-btn--caution { background-color: var(--cf-surface); border-color: var(--cf-warn-border) !important; color: var(--cf-warn-ink); }
+.cf-opt .cf-btn--caution:disabled { border-color: var(--cf-border) !important; }
+/* 「允许手动测速」滑块开关：颜色全部取自现有主题变量；轨道圆角 .5rem（8px，与主题小部件一致）、圆点 50%，不引入新配色 */
+.cf-opt .cf-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 6px 4px 4px; margin: 0; cursor: pointer; white-space: nowrap; max-width: 100%; min-width: 0; font-size: 14px; line-height: 1.4; color: var(--cf-text); }
+.cf-opt .cf-switch.is-busy { cursor: progress; }
+.cf-opt .cf-switch > input[type="checkbox"] { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; padding: 0; }
+.cf-opt .cf-switch-track { position: relative; flex: 0 0 auto; width: 34px; height: 18px; border-radius: .5rem; background: var(--cf-border-strong); border: 0; transition: background-color .15s ease; }
+.cf-opt .cf-switch-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--cf-surface); box-shadow: 0 1px 2px 0 rgba(0, 0, 0, .16); transition: transform .15s ease; }
+.cf-opt .cf-switch > input[type="checkbox"]:checked + .cf-switch-track { background: var(--cf-accent); }
+.cf-opt .cf-switch > input[type="checkbox"]:checked + .cf-switch-track::after { transform: translateX(16px); }
+.cf-opt .cf-switch > input[type="checkbox"]:focus-visible + .cf-switch-track { outline: 2px solid var(--cf-accent); outline-offset: 2px; }
+.cf-opt .cf-switch > input[type="checkbox"]:disabled ~ .cf-switch-track { opacity: .5; }
+.cf-opt .cf-switch-state { color: var(--cf-muted); font-size: 12.5px; }
 .cf-opt .cf-banner {
 	display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap;
 	border: 1px solid var(--cf-border); background: var(--cf-surface-2); color: var(--cf-text);
@@ -1270,10 +1295,6 @@ var STYLE_TEXT = `.cf-opt, .cf-opt *, .cf-opt *::before, .cf-opt *::after { box-
 .cf-opt .cf-check input[type="checkbox"] { width: 16px; height: 16px; margin: 3px 0 0; position: static; top: auto; right: auto; flex: 0 0 auto; accent-color: var(--cf-accent); cursor: pointer; }
 .cf-opt .cf-check-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; font-weight: 400; color: var(--cf-text); }
 .cf-opt .cf-check-desc { font-size: 12px; font-weight: 400; color: var(--cf-muted); line-height: 1.5; }
-/* 「允许手动测速」顶栏开关：复用 .cf-check 原生复选框（accent-color = --cf-accent），热区 ≥44px、不撑宽顶栏 */
-.cf-opt .cf-check.cf-manual-toggle { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; min-height: 44px; padding: 6px 10px; margin: 0; max-width: 100%; min-width: 0; font-size: 14px; line-height: 1.4; color: var(--cf-text); white-space: nowrap; }
-.cf-opt .cf-check.cf-manual-toggle input[type="checkbox"] { margin: 0; }
-.cf-opt .cf-check.cf-manual-toggle.is-busy { cursor: progress; }
 .cf-opt .cf-field-hint.cf-manual-hint { margin: 2px 0 0; color: var(--cf-muted); }
 .cf-opt .cf-radio-group { display: flex; flex-wrap: wrap; gap: 8px; }
 .cf-opt .cf-radio { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--cf-input-border); border-radius: var(--cf-radius); background: var(--cf-input-bg); cursor: pointer; font-size: 14px; font-weight: 400; color: var(--cf-text); }
@@ -1516,10 +1537,13 @@ var STYLE_TEXT = `.cf-opt, .cf-opt *, .cf-opt *::before, .cf-opt *::after { box-
 .cf-opt.cf-w-le736 input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
 .cf-opt.cf-w-le736 select,
 .cf-opt.cf-w-le736 textarea { min-height: 44px; }
-.cf-opt.cf-w-le736 .cf-actions { flex: 1 1 100%; justify-content: stretch; }
-.cf-opt.cf-w-le736 .cf-actions .cf-btn { flex: 1 1 calc(50% - 4px); }
-.cf-opt.cf-w-le736 .cf-actions .cf-btn--primary { flex-basis: 100%; }
-.cf-opt.cf-w-le736 .cf-actions .cf-check.cf-manual-toggle { flex: 1 1 100%; padding: 8px 2px; }
+.cf-opt.cf-w-le656 .cf-actions { flex: 1 1 100%; align-items: stretch; }
+/* 手机端操作栏（内容宽 ≤656，含 390 / 360）：按钮区占满整行、【立即测速】独占一行、其余按钮两个一行；分隔线隐藏；开关栏靠左 */
+.cf-opt.cf-w-le656 .cf-actions-row { justify-content: stretch; }
+.cf-opt.cf-w-le656 .cf-actions .cf-btn { flex: 1 1 calc(50% - 4px); }
+.cf-opt.cf-w-le656 .cf-actions .cf-btn--primary { flex-basis: 100%; }
+.cf-opt.cf-w-le656 .cf-actions-sep { display: none; }
+.cf-opt.cf-w-le656 .cf-switch.cf-manual-toggle { flex: 1 1 auto; padding: 4px 2px; }
 .cf-opt.cf-w-le736 .cf-hint-line { text-align: left; }
 .cf-opt.cf-w-le736 .cf-card, .cf-opt.cf-w-le736 .cf-form-group, .cf-opt.cf-w-le736 .cf-progress-card, .cf-opt.cf-w-le736 .cf-kpi { padding: 14px; }
 .cf-opt.cf-w-le736 .cf-grid, .cf-opt.cf-w-le736 .cf-grid--3, .cf-opt.cf-w-le736 .cf-grid--4 { grid-template-columns: minmax(0, 1fr); }
@@ -2063,22 +2087,31 @@ function createApp(initial) {
 		h.primaryBtn = el('button', { type: 'button', class: 'cf-btn cf-btn--primary', onclick: onPrimaryClick });
 		h.pingBtn = el('button', { type: 'button', class: 'cf-btn', onclick: function() { handleStartRun('ping_only'); } });
 		h.bypassBtn = el('button', { type: 'button', class: 'cf-btn', onclick: handleCheckBypass });
-		h.forceBtn = el('button', { type: 'button', class: 'cf-btn cf-btn--danger', hidden: true, onclick: function() { handleStartRun('full'); } });
+		h.forceBtn = el('button', { type: 'button', class: 'cf-btn cf-btn--caution', hidden: true, onclick: function() { handleStartRun('full'); } });
 		/* 「允许手动测速」总开关（顶栏）：与参数页开关同源，切换即持久化 */
 		h.manualInput = el('input', { type: 'checkbox', id: 'cf-h-manual_enabled' });
 		h.manualInput.addEventListener('change', handleManualToggle);
-		h.manualToggle = el('label', { class: 'cf-check cf-manual-toggle', for: 'cf-h-manual_enabled' },
+		/* 滑块式开关：轨道 + 文案 + 一行短状态字（已锁定 / 已开启），不再用裸复选框、不再另起一行提示 */
+		h.manualState = el('span', { class: 'cf-switch-state' });
+		h.manualToggle = el('label', { class: 'cf-switch cf-manual-toggle', for: 'cf-h-manual_enabled' },
 			h.manualInput,
-			el('span', { text: '允许手动测速' })
+			el('span', { class: 'cf-switch-track', 'aria-hidden': 'true' }),
+			el('span', { text: '允许手动测速' }),
+			h.manualState
 		);
-		h.manualHint = el('p', { class: 'cf-hint-line cf-manual-hint', hidden: true, text: MANUAL_LOCK_HINT });
-		h.healthHint = el('p', { class: 'cf-hint-line', hidden: true, text: '若旧 IP 健康，将自动跳过全量测速' });
+
 		h.statusLine = el('p', { class: 'cf-state-line', 'aria-live': 'polite' });
 		h.metaLine = el('p', { class: 'cf-meta-line', hidden: true });
 
+		/* 顶栏按钮区固定两行、靠右：第 1 行开关栏，第 2 行操作栏（测速三项 | 出口自检） */
+		h.switchRow = el('div', { class: 'cf-actions-row cf-actions-row--switch' }, h.manualToggle);
+		h.sep = el('span', { class: 'cf-actions-sep', 'aria-hidden': 'true' });
+		h.actionRow = el('div', { class: 'cf-actions-row cf-actions-row--actions' },
+			h.primaryBtn, h.pingBtn, h.forceBtn, h.sep, h.bypassBtn
+		);
+		/* 「若旧 IP 健康…」改为「立即测速」的 title 提示，不再在按钮下方单独占一行 */
 		var actions = el('div', { class: 'cf-actions' },
-			h.primaryBtn, h.pingBtn, h.bypassBtn, h.forceBtn,
-			h.manualToggle, h.manualHint, h.healthHint
+			h.switchRow, h.actionRow
 		);
 
 		h.statusErrorText = el('div', { class: 'cf-banner-text' });
@@ -2092,7 +2125,7 @@ function createApp(initial) {
 				el('div', { class: 'cf-title-row' },
 					el('div', { style: { minWidth: '0' } },
 						el('h1', { class: 'cf-title', text: 'Cloudflare 节点优选' }),
-						el('p', { class: 'cf-subtitle', text: '测速与状态看板（不改 Open-Box 分流）' })
+						el('p', { class: 'cf-subtitle', text: '测速与状态看板' })
 					)
 				),
 				h.statusLine,
@@ -2134,8 +2167,10 @@ function createApp(initial) {
 			h.manualToggle.classList.toggle('is-busy', busy);
 			h.manualToggle.setAttribute('aria-busy', busy ? 'true' : 'false');
 		}
-		if (h.manualHint)
-			h.manualHint.hidden = !headerLocked;
+		/* 顶栏开关旁的短状态字：一行，不另起提示。运行中即使开关关闭也不锁按钮，但开关状态仍如实显示为「已锁定」 */
+		if (h.manualState)
+			setText(h.manualState, shown ? '已开启' : '已锁定');
+
 		if (f.manualInput) {
 			f.manualInput.checked = shown;
 			f.manualInput.disabled = busy || !state.form.loaded;
@@ -2302,6 +2337,7 @@ function createApp(initial) {
 		var locked = ready && !manualEnabled() && !running;
 
 		/* 主按钮：立即测速 / 停止测速 */
+		var healthFirstForTitle = !!(s && asBool(s.configRaw.health_check_first));
 		h.primaryBtn.className = 'cf-btn ' + (running ? 'cf-btn--danger' : 'cf-btn--primary');
 		if (busyStop) {
 			loadingButtonContent(h.primaryBtn, true, '停止中…');
@@ -2320,22 +2356,26 @@ function createApp(initial) {
 			h.primaryBtn.title = MANUAL_LOCK_HINT;
 			h.primaryBtn.setAttribute('aria-label', '立即测速（' + MANUAL_LOCK_HINT + '）');
 		} else {
-			h.primaryBtn.removeAttribute('title');
-			h.primaryBtn.removeAttribute('aria-label');
+			/* 开启「健康检查优先」时，把「旧 IP 健康将跳过全量测速」写进按钮提示 */
+			h.primaryBtn.title = healthFirstForTitle ? '若旧 IP 健康，将自动跳过全量测速' : '';
+			if (healthFirstForTitle)
+				h.primaryBtn.setAttribute('aria-label', '立即测速（若旧 IP 健康，将自动跳过全量测速）');
+			else
+				h.primaryBtn.removeAttribute('aria-label');
 		}
 
-		/* 纯延迟体检 */
+		/* 纯延迟体检：「0 大流量秒测」移到 title 提示，不再贴着按钮文字 */
 		h.pingBtn.disabled = !ready || running || busyStart || busyStop || locked;
 		if (busyStart && state.busy.startMode === 'ping_only')
 			loadingButtonContent(h.pingBtn, true, '启动中…');
 		else
-			loadingButtonContent(h.pingBtn, false, '', 'bolt', '纯延迟体检', '0 大流量秒测');
+			loadingButtonContent(h.pingBtn, false, '', 'bolt', '纯延迟体检');
 		if (locked) {
 			h.pingBtn.title = MANUAL_LOCK_HINT;
 			h.pingBtn.setAttribute('aria-label', '纯延迟体检（' + MANUAL_LOCK_HINT + '）');
 		} else {
-			h.pingBtn.removeAttribute('title');
-			h.pingBtn.removeAttribute('aria-label');
+			h.pingBtn.title = '只测延迟，0 大流量秒测';
+			h.pingBtn.setAttribute('aria-label', '纯延迟体检（0 大流量秒测）');
 		}
 
 		/* 出口直连自检（不受手动测速开关限制） */
@@ -2343,17 +2383,16 @@ function createApp(initial) {
 		if (state.busy.bypass)
 			loadingButtonContent(h.bypassBtn, true, '自检中…');
 		else
-			loadingButtonContent(h.bypassBtn, false, '', 'shield', '出口直连自检');
+			loadingButtonContent(h.bypassBtn, false, '', 'shield', '出口自检');
 
-		/* 健康检查优先时的强制全量入口 */
-		var healthFirst = !!(s && asBool(s.configRaw.health_check_first));
+		/* 健康检查优先时的强制全量入口：中性底 + 柔和描边，不再用大红底色 */
+		var healthFirst = healthFirstForTitle;
 		h.forceBtn.hidden = !healthFirst;
-		h.healthHint.hidden = !healthFirst;
 		h.forceBtn.disabled = !ready || running || busyStart || busyStop || locked;
 		if (busyStart && state.busy.startMode === 'full')
 			loadingButtonContent(h.forceBtn, true, '启动中…');
 		else
-			loadingButtonContent(h.forceBtn, false, '', 'refresh', '强制全量测速');
+			loadingButtonContent(h.forceBtn, false, '', 'refresh', '强制全量');
 		if (locked) {
 			h.forceBtn.title = MANUAL_LOCK_HINT;
 			h.forceBtn.setAttribute('aria-label', '强制全量测速（' + MANUAL_LOCK_HINT + '）');
@@ -2680,6 +2719,9 @@ function createApp(initial) {
 				? el('span', { class: 'cf-badge cf-badge--' + statusTone(s.last_status), text: statusLabel(s.last_status) })
 				: el('span', { class: 'cf-badge cf-badge--muted', text: '尚未测速' })
 		));
+		/* 第 4 张卡只保留这里独有的信息：上次测速结果（失败原因）、引擎引用与计数、定时、Hosts。
+		   「是否接入节点」已由本卡顶部徽章表示，「是否写入 /etc/hosts」已在页头状态行里，
+		   「上次测速时间」已在页头元信息行里——这三项不再在卡片里重复一遍，避免把整行卡片撑高。 */
 		var lines = el('div', { class: 'cf-kpi-lines' });
 		function addKv(k, v, valueClass) {
 			if (v === null || v === undefined || v === '')
@@ -2689,15 +2731,8 @@ function createApp(initial) {
 				el('span', { class: 'cf-kv-v' + (valueClass ? ' ' + valueClass : ''), text: v })
 			));
 		}
-		if (s.last_run_at)
-			addKv('上次测速', s.last_run_at + (s.last_status ? ' · ' + statusLabel(s.last_status) : ''));
 		if (s.last_status === 'failed' && s.last_error)
 			addKv('上次错误', s.last_error, 'cf-wrap-any');
-		var engineLine = '';
-		if (integ.engine)
-			engineLine = integ.engine + (integ.engine_version ? ' ' + integ.engine_version : '');
-		if (engineLine)
-			addKv('分流引擎', engineLine + (integ.in_use ? ' · 已引用优选 IP' : ' · 未引用优选 IP'));
 		var countParts = [];
 		if (integ.cf_proxy_ref_count !== null)
 			countParts.push('CF 代理引用 ' + fmtInt(integ.cf_proxy_ref_count) + ' 处');
@@ -2707,12 +2742,10 @@ function createApp(initial) {
 			addKv('引用计数', countParts.join(' · '));
 		addKv('定时', s.cron_enabled ? ('已开启' + (s.next_cron ? ' · 下次 ' + s.next_cron : '')) : '已关闭（仅手动测速）');
 		if (s.write_hosts) {
-			var hostLine = '写入 /etc/hosts：' + (s.hosts_domain || '未填域名');
+			var hostLine = s.hosts_domain || '未填域名';
 			if (s.hosts_entry_ip)
 				hostLine += ' → ' + s.hosts_entry_ip;
 			addKv('Hosts', hostLine, 'cf-wrap-any');
-		} else {
-			addKv('Hosts', '不写入 /etc/hosts（默认关闭）');
 		}
 		integBody.appendChild(lines);
 		if (s.last_status === 'no_result')
@@ -3761,7 +3794,7 @@ function createApp(initial) {
 			refs.form.manualInput,
 			el('span', { class: 'cf-check-text' },
 				el('span', { text: '允许手动测速' }),
-				el('span', { class: 'cf-check-desc', text: '关闭时顶栏的【立即测速】【纯延迟体检】【强制全量测速】与快捷【立即测速】按钮锁定；定时测速、复测、出口直连自检、检查更新与复制/导出不受影响。切换后立即保存，不改变下方尚未保存的表单改动。' })
+				el('span', { class: 'cf-check-desc', text: '关闭时顶栏的【立即测速】【纯延迟体检】【强制全量】与快捷【立即测速】按钮锁定；定时测速、复测、出口自检、检查更新与复制/导出不受影响。切换后立即保存，不改变下方尚未保存的表单改动。' })
 			)
 		);
 		var manualGroup = el('div', { class: 'cf-form-group' },
