@@ -5,10 +5,10 @@
 # LuCI and UI
 luci
 luci-light
-luci-theme-argon
+# luci-light depends on luci-theme-bootstrap: keep it as the fallback theme.
+# The default theme is MaoFan, embedded by scripts/build-imagebuilder.sh and
+# activated on first boot by files/etc/uci-defaults/99-fu550-custom-firmware.
 luci-theme-bootstrap
-luci-app-argon-config
-luci-i18n-argon-config-zh-cn
 luci-app-package-manager
 luci-i18n-package-manager-zh-cn
 luci-app-filemanager
