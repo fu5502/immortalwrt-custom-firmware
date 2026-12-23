@@ -12,7 +12,8 @@
 - 上游插件默认每天刷新，OpenClash、PassWall 等可通过配置文件继续扩展
 - OpenClash 默认下载 `vernesong/OpenClash` 最新 Release 的 `.apk`
 - PassWall LuCI 包默认用 ImmortalWrt SDK 从 `Openwrt-Passwall` 最新 feed 编译
-- iStore 商店和 quickstart 首页默认从 iStore apk 源安装
+- iStore 商店默认从 iStore apk 源安装（不装 quickstart 首页，避免与 MaoFan 主页重复）
+- 默认 LuCI 主题为 MaoFan（`huladabang/luci-theme-maofan`），构建时校验 SHA-256 后解包进固件，`luci-theme-bootstrap` 作为备用主题保留
 - 自动嵌入 `fu5502/luci-app-homepage-api` 的 LuCI 文件
 - 自动集成最新 Open-Box（`liandu2024/Open-Box`）及其完整 LuCI 控制面板（端口 `2026`）
 - 支持 LuCI Web 界面与终端一键在线无损升级（自动检测 GitHub Release、校验哈希、保留配置刷入）
@@ -86,7 +87,7 @@ name|feed_name|feed_git_url|branch|make_target|artifact_globs|kconfig_snippet
 当前默认包括：
 
 - OpenClash：下载 `vernesong/OpenClash` 最新 GitHub Release 里的 `.apk`
-- iStore：加入 `istore.istoreos.com` apk 源，并安装 `luci-app-store` 与 `luci-i18n-quickstart-zh-cn`
+- iStore：加入 `istore.istoreos.com` apk 源，并安装 `luci-app-store`（不安装 `luci-app-quickstart` / `luci-i18n-quickstart-zh-cn`）
 - PassWall：下载 ImmortalWrt SDK，并从 `Openwrt-Passwall/openwrt-passwall` 最新 main feed 编译 LuCI `.apk`
 
 PassWall 的 Kconfig 固定项在：
@@ -135,6 +136,17 @@ BUILD_UPSTREAM_PACKAGES=0
 推荐下载 Release 里的 `ext4-combined.img.gz`，解压后导入 PVE 磁盘。
 
 首次切换到这个自定义固件前，先在 PVE 做快照或备份当前 ImmortalWrt VM。
+
+## MaoFan 主题与主页
+
+固件默认使用 MaoFan 作为 LuCI 主题和主页（菜单「主页」）：
+
+- 来源：`huladabang/luci-theme-maofan` 的 Release，默认固定为 `1.3.2`（在路由器上验证过的版本）。
+- 构建时下载 `maofan-data`、`luci-app-maofan`、`luci-theme-maofan` 三个 `.ipk` 和 `maofan-stun-linux-amd64`，按上游 `SHA256SUMS.txt` 逐个校验，不一致即中止构建。
+- 三个 `.ipk` 只解出其中的文件放入固件，不通过 apk 安装，所以 `apk info` 里看不到它们。文件清单记录在路由器的 `/etc/maofan/installed-files.list`。
+- 软件包自带的安装后脚本不会执行，它要做的事改由首次启动脚本 `/etc/uci-defaults/99-fu550-custom-firmware` 完成：注册并启用 MaoFan 主题、把 `maofan-collector` 设为开机自启。
+- `luci-theme-bootstrap` 仍然保留（`luci-light` 依赖它），需要时可以切回：`uci set luci.main.mediaurlbase=/luci-static/bootstrap && uci commit luci`。
+- 保留配置升级到本固件后，主题设置会被改为 MaoFan，原来 Argon 的设置不再保留；MaoFan 的设置文件 `/etc/config/maofan` 会保留。
 
 ## Homepage API
 

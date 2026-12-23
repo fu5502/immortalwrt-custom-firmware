@@ -13,10 +13,26 @@ if [ -f "$distfeeds" ]; then
 		"$distfeeds"
 fi
 
-for service in tasks quickstart istore openbox openbox-panel; do
+for service in tasks istore openbox openbox-panel maofan-collector; do
 	[ -x "/etc/init.d/${service}" ] || continue
 	"/etc/init.d/${service}" enable >/dev/null 2>&1
 done
+
+# MaoFan is unpacked into the image instead of installed as an apk package, so
+# its package maintainer scripts never run. Do their first-boot work here.
+if [ -d /www/luci-static/maofan ]; then
+	# 30-luci-theme-maofan only registers the theme; make it the default one.
+	# This also repairs a config-keeping upgrade from an Argon build, where the
+	# saved theme points at a directory that no longer exists.
+	uci -q set luci.themes.Maofan='/luci-static/maofan'
+	uci -q set luci.main.mediaurlbase='/luci-static/maofan'
+	uci -q delete luci.themes.Argon 2>/dev/null || true
+	uci -q commit luci
+	[ -x /etc/init.d/maofan-collector ] && /etc/init.d/maofan-collector enable >/dev/null 2>&1
+	[ -x /etc/init.d/maofan-collector ] && /etc/init.d/maofan-collector start >/dev/null 2>&1
+	# Argon settings left behind by a config-keeping upgrade are not used any more.
+	rm -f /etc/config/argon 2>/dev/null || true
+fi
 
 # Ensure bypass router LAN IP defaults to 192.168.99.251 if unconfigured or reset to 192.168.1.1
 lan_ip="$(uci -q get network.lan.ipaddr)"

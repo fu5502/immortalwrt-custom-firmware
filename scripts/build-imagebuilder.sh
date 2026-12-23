@@ -9,6 +9,11 @@ IMAGEBUILDER_URL="${IMAGEBUILDER_URL:-}"
 HOMEPAGE_API_REPO="${HOMEPAGE_API_REPO:-fu5502/luci-app-homepage-api}"
 CF_OPTIMIZE_REPO="${CF_OPTIMIZE_REPO:-fu5502/luci-app-cf-optimize}"
 OPENBOX_REPO="${OPENBOX_REPO:-liandu2024/Open-Box}"
+# MaoFan is unpacked into the image (not installed through apk), so its release
+# is pinned to the version verified on the router. Set MAOFAN_VERSION=latest to
+# follow the newest upstream release instead.
+MAOFAN_REPO="${MAOFAN_REPO:-huladabang/luci-theme-maofan}"
+MAOFAN_VERSION="${MAOFAN_VERSION:-1.3.2}"
 DOWNLOAD_BASE="${DOWNLOAD_BASE:-https://downloads.immortalwrt.org/releases}"
 BUILD_UPSTREAM_PACKAGES="${BUILD_UPSTREAM_PACKAGES:-${BUILD_UPSTREAM_PROXY_PACKAGES:-1}}"
 UPSTREAM_APK_REPOSITORIES_FILE="${UPSTREAM_APK_REPOSITORIES_FILE:-config/upstream-apk-repositories.txt}"
@@ -368,20 +373,58 @@ verify_firmware_contents() {
   local distfeeds_file firstboot_file firmware_project_file
   local -a required_packages=(
     luci-app-store
-    luci-app-quickstart
-    quickstart
     taskd
     luci-lib-taskd
+    luci-theme-bootstrap
+  )
+  # Argon is replaced by MaoFan and the QuickStart front end is replaced by the
+  # MaoFan dashboard. Fail the build if any of them finds its way back into the
+  # image (for example as a new dependency of another package).
+  local -a forbidden_packages=(
+    luci-theme-argon
+    luci-app-argon-config
+    luci-i18n-argon-config-zh-cn
+    luci-app-quickstart
+    luci-i18n-quickstart-zh-cn
+    quickstart
+  )
+  local -a maofan_required_files=(
+    etc/config/maofan
+    etc/init.d/maofan-collector
+    etc/maofan/installed-files.list
+    usr/libexec/maofan-stun
+    usr/libexec/maofan-run
+    usr/libexec/maofan-upgrade.sh
+    usr/libexec/rpcd/maofan
+    usr/share/luci/menu.d/zzz-luci-app-maofan.json
+    usr/share/rpcd/acl.d/luci-app-maofan.json
+    usr/share/maofan/collector.uc
+    usr/share/maofan/stun.uc
+    usr/share/ucode/luci/template/themes/maofan/header.ut
+    usr/share/ucode/luci/template/themes/maofan/footer.ut
+    www/luci-static/maofan/cascade.css
+    www/luci-static/maofan/bootstrap.css
+    www/luci-static/maofan/login.css
+    www/luci-static/maofan/theme.js
+    www/luci-static/resources/menu-maofan.js
+    www/luci-static/resources/maofan/core.js
+    www/luci-static/resources/maofan/dashboard.js
+    www/luci-static/resources/view/maofan/overview.js
+  )
+  local -a maofan_executables=(
+    etc/init.d/maofan-collector
+    usr/libexec/maofan-stun
+    usr/libexec/maofan-run
+    usr/libexec/maofan-upgrade.sh
+    usr/libexec/rpcd/maofan
   )
   local -a required_files=(
     etc/init.d/istore
-    etc/init.d/quickstart
     usr/bin/update-passwall
     usr/bin/update-firmware
     www/luci-static/resources/view/system/firmware_upgrade.js
     www/luci-static/resources/view/status/include/15_firmware_project.js
     usr/lib/lua/luci/controller/store.lua
-    usr/lib/lua/luci/controller/quickstart.lua
     usr/share/rpcd/ucode/luci
     www/luci-static/resources/view/status/include/10_system.js
     etc/config/cf_optimize
@@ -394,6 +437,8 @@ verify_firmware_contents() {
     opt/open-box/meta.json
     etc/init.d/openbox-panel
     usr/share/luci/menu.d/luci-app-openbox.json
+    www/luci-static/bootstrap/cascade.css
+    "${maofan_required_files[@]}"
   )
 
   installed_db="$(
@@ -473,7 +518,7 @@ verify_firmware_contents() {
   printf 'feature|cf-optimize|/usr/share/rpcd/ucode/cf_optimize\n' |
     tee -a "${firmware_contents_summary}"
 
-  echo "Verifying required iStore and QuickStart packages in ${rootfs_dir}"
+  echo "Verifying required iStore packages and excluded packages in ${rootfs_dir}"
   for package in "${required_packages[@]}"; do
     if ! grep -qxF "P:${package}" "${installed_db}"; then
       echo "Required firmware package is missing: ${package}" >&2
@@ -491,12 +536,54 @@ verify_firmware_contents() {
       tee -a "${firmware_contents_summary}"
   done
 
+  for package in "${forbidden_packages[@]}"; do
+    if grep -qxF "P:${package}" "${installed_db}"; then
+      echo "Package must not be in the firmware (replaced by MaoFan): ${package}" >&2
+      exit 1
+    fi
+  done
+  printf 'excluded|argon-and-quickstart|%s\n' "${forbidden_packages[*]}" |
+    tee -a "${firmware_contents_summary}"
+
   for file in "${required_files[@]}"; do
     if [ ! -e "${rootfs_dir}/${file}" ]; then
       echo "Required firmware file is missing: /${file}" >&2
       exit 1
     fi
+  done
+  for file in "${maofan_required_files[@]}"; do
     printf 'file|/%s\n' "${file}" | tee -a "${firmware_contents_summary}"
+  done
+  printf 'feature|maofan|%s\n' "${MAOFAN_TAG:-unknown}" | tee -a "${firmware_contents_summary}"
+
+  # The packages are unpacked into the image instead of installed, so nothing
+  # runs their postinst scripts: make sure the embedded files kept their
+  # executable bits and that the first-boot script performs the postinst work.
+  for file in "${maofan_executables[@]}"; do
+    if [ ! -x "${rootfs_dir}/${file}" ]; then
+      echo "MaoFan file is not executable: /${file}" >&2
+      exit 1
+    fi
+  done
+
+  if ! grep -qF "uci -q set luci.main.mediaurlbase='/luci-static/maofan'" "${firstboot_file}" ||
+    ! grep -qF 'maofan-collector' "${firstboot_file}"; then
+    echo "Firmware first-boot script does not activate MaoFan or its collector: ${firstboot_file}" >&2
+    exit 1
+  fi
+  printf 'firstboot|maofan-default-theme|/luci-static/maofan\n' |
+    tee -a "${firmware_contents_summary}"
+
+  for leftover in \
+    "${rootfs_dir}/etc/uci-defaults/30_luci-theme-argon" \
+    "${rootfs_dir}/usr/lib/lua/luci/controller/quickstart.lua" \
+    "${rootfs_dir}/usr/share/luci/menu.d/luci-app-quickstart.json" \
+    "${rootfs_dir}/etc/init.d/quickstart" \
+    "${rootfs_dir}/www/luci-static/argon"; do
+    if [ -e "${leftover}" ]; then
+      echo "Removed component is still in the firmware: ${leftover}" >&2
+      exit 1
+    fi
   done
 }
 
@@ -610,6 +697,131 @@ if [ -n "${openbox_release_json}" ]; then
   fi
 fi
 
+echo "Embedding MaoFan theme and dashboard from ${MAOFAN_REPO}"
+maofan_dir="${run_root}/maofan"
+rm -rf "${maofan_dir}"
+mkdir -p "${maofan_dir}"
+
+if [ "${MAOFAN_VERSION}" = "latest" ]; then
+  maofan_tag="$(
+    github_api_curl --retry 3 "https://api.github.com/repos/${MAOFAN_REPO}/releases/latest" |
+      "${PYTHON_BIN}" -c 'import json,sys; tag=json.load(sys.stdin).get("tag_name", ""); print(tag)'
+  )"
+else
+  maofan_tag="v${MAOFAN_VERSION#v}"
+fi
+maofan_version="${maofan_tag#v}"
+case "${maofan_version}" in
+  *[!0-9.]*|'')
+    echo "Could not resolve the MaoFan release tag (got '${maofan_tag}')" >&2
+    exit 1
+    ;;
+esac
+MAOFAN_TAG="${maofan_tag}"
+
+# Asset names follow the upstream release layout. The package release suffix
+# (-r1, -r2, ...) is read from SHA256SUMS.txt instead of being assumed. The STUN
+# helper is selected by the image target architecture.
+case "${TARGET_PATH}" in
+  x86/64) maofan_stun_asset="maofan-stun-linux-amd64" ;;
+  *)
+    echo "MaoFan STUN helper is not mapped for target ${TARGET_PATH}" >&2
+    exit 1
+    ;;
+esac
+maofan_base_url="https://github.com/${MAOFAN_REPO}/releases/download/${maofan_tag}"
+
+curl -fL --retry 3 -o "${maofan_dir}/SHA256SUMS.txt" "${maofan_base_url}/SHA256SUMS.txt"
+maofan_assets=()
+for package_name in maofan-data luci-app-maofan luci-theme-maofan; do
+  package_asset="$(sed -n "s/^[0-9a-f]\{64\}  ${package_name}_${maofan_version}-r[0-9]\+_all\.ipk\$/&/p" "${maofan_dir}/SHA256SUMS.txt" | awk '{print $2}' | head -n 1)"
+  if [ -z "${package_asset}" ]; then
+    echo "MaoFan SHA256SUMS.txt has no entry for ${package_name}_${maofan_version}-r*_all.ipk" >&2
+    exit 1
+  fi
+  maofan_assets+=("${package_asset}")
+done
+maofan_assets+=("${maofan_stun_asset}")
+for asset in "${maofan_assets[@]}"; do
+  echo "Downloading MaoFan asset: ${asset}"
+  curl -fL --retry 3 -o "${maofan_dir}/${asset}" "${maofan_base_url}/${asset}"
+done
+
+# Verification is mandatory: every asset must have exactly one entry in the
+# upstream SHA256SUMS.txt and must match it, otherwise the build stops here.
+: > "${maofan_dir}/verify.sums"
+for asset in "${maofan_assets[@]}"; do
+  entries="$(grep -c "  ${asset}\$" "${maofan_dir}/SHA256SUMS.txt" || true)"
+  if [ "${entries}" != "1" ]; then
+    echo "MaoFan SHA256SUMS.txt must contain exactly one entry for ${asset}, found ${entries}" >&2
+    exit 1
+  fi
+  grep "  ${asset}\$" "${maofan_dir}/SHA256SUMS.txt" >> "${maofan_dir}/verify.sums"
+done
+(
+  cd "${maofan_dir}"
+  sha256sum --strict -c verify.sums
+)
+
+# The .ipk files are gzipped tar archives (./debian-binary, ./control.tar.gz,
+# ./data.tar.gz). Only data.tar.gz is unpacked, into the image file tree, so
+# the package payload lands exactly where the upstream installer puts it.
+maofan_manifest="${custom_files}/etc/maofan/installed-files.list"
+mkdir -p "${custom_files}/etc/maofan"
+: > "${maofan_dir}/manifest.raw"
+for package_file in "${maofan_assets[@]:0:3}"; do
+  package_dir="${maofan_dir}/unpack/${package_file%.ipk}"
+  mkdir -p "${package_dir}"
+  tar -xzf "${maofan_dir}/${package_file}" -C "${package_dir}"
+  [ -f "${package_dir}/data.tar.gz" ] || {
+    echo "MaoFan package ${package_file} does not contain data.tar.gz" >&2
+    exit 1
+  }
+  # Refuse anything that could escape the image root before unpacking it.
+  if tar -tzf "${package_dir}/data.tar.gz" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+    echo "MaoFan package ${package_file} contains an unsafe path" >&2
+    exit 1
+  fi
+  tar -tzf "${package_dir}/data.tar.gz" | sed -n 's:^\./:/:p' >> "${maofan_dir}/manifest.raw"
+  tar -xzf "${package_dir}/data.tar.gz" -C "${custom_files}/" --no-same-owner
+done
+
+# Same manifest format as install.sh: absolute, unique, existing files only.
+while IFS= read -r manifest_path; do
+  [ -f "${custom_files}${manifest_path}" ] && printf '%s\n' "${manifest_path}"
+done < "${maofan_dir}/manifest.raw" | sort -u > "${maofan_manifest}"
+[ -s "${maofan_manifest}" ] || {
+  echo "MaoFan file manifest is empty" >&2
+  exit 1
+}
+
+# stun.uc calls /usr/libexec/maofan-stun by this exact path. The helper is a
+# plain downloaded binary, so its mode has to be set here (the unpacked package
+# files already carry their own mode bits).
+install -m 0755 "${maofan_dir}/${maofan_stun_asset}" "${custom_files}/usr/libexec/maofan-stun"
+[ -x "${custom_files}/usr/libexec/maofan-stun" ] || {
+  echo "MaoFan STUN helper is not executable after install" >&2
+  exit 1
+}
+
+# MaoFan is the default theme, so a payload that is missing a required file
+# would leave the LuCI pages unusable. This check runs for every build mode,
+# including the one that skips verify_firmware_contents.
+for maofan_file in \
+  "${custom_files}/www/luci-static/maofan/cascade.css" \
+  "${custom_files}/usr/share/ucode/luci/template/themes/maofan/header.ut" \
+  "${custom_files}/usr/share/luci/menu.d/zzz-luci-app-maofan.json" \
+  "${custom_files}/etc/init.d/maofan-collector" \
+  "${custom_files}/usr/libexec/rpcd/maofan"; do
+  if [ ! -s "${maofan_file}" ]; then
+    echo "MaoFan payload is incomplete, missing or empty: ${maofan_file#"${custom_files}"}" >&2
+    exit 1
+  fi
+done
+
+printf 'release-ipk|maofan|https://github.com/%s|%s|%s\n' \
+  "${MAOFAN_REPO}" "${maofan_tag}" "${maofan_assets[*]}" >> "${upstream_summary}"
+
 chmod +x \
   "${custom_files}/etc/init.d/homepage-api" \
   "${custom_files}/etc/uci-defaults/90_luci-app-homepage-api" \
@@ -674,6 +886,7 @@ echo "Profile: ${PROFILE}"
 echo "Rootfs partsize: ${ROOTFS_PARTSIZE} MB"
 echo "Homepage API commit: ${homepage_api_commit}"
 echo "CF Optimize commit: ${cf_optimize_commit}"
+echo "MaoFan release: ${MAOFAN_TAG:-not embedded}"
 echo "Upstream package refresh: ${BUILD_UPSTREAM_PACKAGES}"
 echo "Upstream package sources:"
 sed 's/^/  /' "${upstream_summary}"
@@ -725,6 +938,7 @@ cat > "${artifacts}/upstream-fingerprint.json" <<EOF
   "passwall_commit": "${passwall_commit}",
   "homepage_api_commit": "${homepage_api_commit}",
   "cf_optimize_commit": "${cf_optimize_commit}",
+  "maofan_tag": "${MAOFAN_TAG:-}",
   "local_sha": "${GITHUB_SHA:-$(git -C "${workspace}" rev-parse HEAD 2>/dev/null || echo "unknown")}"
 }
 EOF
@@ -747,6 +961,9 @@ Homepage API source: https://github.com/${HOMEPAGE_API_REPO}
 Homepage API commit: ${homepage_api_commit}
 CF Optimize source: https://github.com/${CF_OPTIMIZE_REPO}
 CF Optimize commit: ${cf_optimize_commit}
+MaoFan source: https://github.com/${MAOFAN_REPO}
+MaoFan release: ${MAOFAN_TAG:-}
+MaoFan default theme: /luci-static/maofan
 Upstream package refresh: ${BUILD_UPSTREAM_PACKAGES}
 Upstream apk repository config: ${UPSTREAM_APK_REPOSITORIES_FILE}
 Upstream release apk config: ${UPSTREAM_RELEASE_APKS_FILE}

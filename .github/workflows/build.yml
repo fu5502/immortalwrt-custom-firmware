@@ -111,6 +111,7 @@ jobs:
             echo "- Rootfs partsize: ${ROOTFS_PARTSIZE} MB"
             echo "- Homepage API plugin is embedded from the latest fu5502/luci-app-homepage-api default branch"
             echo "- CF Optimize plugin is embedded from the latest fu5502/luci-app-cf-optimize default branch"
+            echo "- MaoFan theme and dashboard are unpacked into the image from the huladabang/luci-theme-maofan release recorded in BUILD-INFO.txt (SHA-256 verified); MaoFan is the default LuCI theme"
             echo "- ImageBuilder: ${IMAGEBUILDER_URL}"
             echo "- Upstream plugin refresh: ${BUILD_UPSTREAM_PACKAGES}"
             echo "- Upstream apk repositories are configured in config/upstream-apk-repositories.txt"
